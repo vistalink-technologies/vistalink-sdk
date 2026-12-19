@@ -1162,7 +1162,8 @@ class Engine(BaseModel):
     book: Annotated[
         bool,
         Field(
-            description="True when bookings can be made on this engine.", title="Book"
+            description="True when bookings can be made on this engine: `POST /v2/bookings` accepts its direct offers. False while bookings are not available to your key.",
+            title="Book",
         ),
     ]
     success_class: Annotated[
@@ -1175,8 +1176,15 @@ class Engine(BaseModel):
     hotel_count: Annotated[
         int | None,
         Field(
-            description="Indexed hotels on this engine; null when none or not counted.",
+            description="Listed hotels whose catalogue label names this engine; null when none or not counted. A label is not a working mapping: use `priced_hotel_count` for how many can be priced.",
             title="Hotel Count",
+        ),
+    ] = None
+    priced_hotel_count: Annotated[
+        int | None,
+        Field(
+            description="Hotels with a direct price observed on this engine in the 30 days before `priced_counts_measured_at` (2.7.0): measured, not inferred from catalogue labels. Null until measured.",
+            title="Priced Hotel Count",
         ),
     ] = None
 
@@ -1204,6 +1212,13 @@ class EngineList(BaseModel):
         list[Engine],
         Field(description="Supported engines, most hotels first.", title="Engines"),
     ]
+    priced_counts_measured_at: Annotated[
+        AwareDatetime | None,
+        Field(
+            description="When `priced_hotel_count` was measured, RFC 3339 UTC (2.7.0); re-measured every few hours. Null until the first measurement.",
+            title="Priced Counts Measured At",
+        ),
+    ] = None
 
 
 class ErrorBody(BaseModel):
@@ -1428,10 +1443,10 @@ class Health(BaseModel):
     version: Annotated[
         str | None,
         Field(
-            description="API version, `2.5.0`; the OpenAPI document's `info.version`.",
+            description="API version, `2.10.1`; the OpenAPI document's `info.version`.",
             title="Version",
         ),
-    ] = "2.5.0"
+    ] = "2.10.1"
     checks: Annotated[
         dict[str, Literal["ok", "unavailable"]] | None,
         Field(
@@ -1528,6 +1543,62 @@ class HotelIdentifier(BaseModel):
             max_length=64,
             min_length=1,
             title="Chain Code",
+        ),
+    ] = None
+
+
+class HotelPricing(BaseModel):
+    """
+    Whether VistaLink can price this hotel on its own booking engine (API 2.7.0).
+
+    Read from the same rules the rates calls apply, at the time of the call. It says what a rates
+    call can do for the hotel, not what a given stay costs.
+    """
+
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    engine: Annotated[
+        str | None,
+        Field(
+            description="Code of the hotel's booking engine as the rates calls read it, for example `SYNXIS` (see `GET /v2/engines`); null when none we read is on record.",
+            title="Engine",
+        ),
+    ] = None
+    live_rates: Annotated[
+        bool,
+        Field(
+            description="True when `POST /v2/rates` with `freshness: live` would run this hotel's engine. A live check can still fail or find nothing; false means it would answer `unsupported` (or `unknown` with `live_unavailable`, or 403 `not_yet_available` while live rates are switched off) without trying.",
+            title="Live Rates",
+        ),
+    ]
+    live_rates_detail: Annotated[
+        Literal[
+            "no_engine",
+            "engine_not_supported",
+            "engine_disabled",
+            "engine_not_live",
+            "hotel_not_mapped",
+            "live_unavailable",
+        ]
+        | None,
+        Field(
+            description="Why `live_rates` is false, with the codes of `RateResult.reason_detail`: `no_engine`, `engine_not_supported`, `engine_disabled`, `engine_not_live`, `hotel_not_mapped`, `live_unavailable`. Null when `live_rates` is true.",
+            title="Live Rates Detail",
+        ),
+    ] = None
+    cached_direct_rates: Annotated[
+        bool,
+        Field(
+            description="True when a direct price for a future night was observed within the last 7 days, the longest window `freshness: cached` serves (`max_age_hours` 168). Whether a given stay and party has one is only known by asking.",
+            title="Cached Direct Rates",
+        ),
+    ]
+    direct_rates_observed_at: Annotated[
+        AwareDatetime | None,
+        Field(
+            description="When a direct price for a future night of this hotel was last observed, RFC 3339 UTC, however old; null when none is held.",
+            title="Direct Rates Observed At",
         ),
     ] = None
 
@@ -1981,7 +2052,7 @@ class Offer(BaseModel):
     includes_taxes: Annotated[
         bool | None,
         Field(
-            description="True when `total` includes all taxes and fees. False when the source says some are charged on top: those with a known amount are listed in `excluded_charges`, and an empty list then means the source did not state the amount. Null when the source does not say.",
+            description="The source's stated basis for `total`: true when it includes VAT (or the local sales tax), not a claim that every city tax or resort fee is inside it. False when the source says tax or a mandatory charge is on top: those with a known amount are listed in `excluded_charges`, and an empty list then means the source did not state the amount. Null when the source does not say.",
             title="Includes Taxes",
         ),
     ] = None
@@ -2030,6 +2101,27 @@ class Offer(BaseModel):
             title="Fees",
         ),
     ] = None
+    fees_unpriced: Annotated[
+        bool | None,
+        Field(
+            description="True when the source names a mandatory charge (a city tax, a per-guest fee) that `total` leaves out and states no amount for; false when it states there is none; null when it does not say.",
+            title="Fees Unpriced",
+        ),
+    ] = None
+    due_at_hotel: Annotated[
+        str | None,
+        Field(
+            description="The part of `total` the source says is paid at the hotel (a city tax, a resort fee, or the whole stay on a pay-at-hotel rate), in `currency`; null when the source does not say.",
+            title="Due At Hotel",
+        ),
+    ] = None
+    due_at_booking: Annotated[
+        str | None,
+        Field(
+            description="`total` minus `due_at_hotel` on a prepay rate: what is charged at booking. Null unless both are known and `payment` is `prepay`.",
+            title="Due At Booking",
+        ),
+    ] = None
     rooms_left: Annotated[
         int | None,
         Field(
@@ -2040,14 +2132,14 @@ class Offer(BaseModel):
     board: Annotated[
         Literal["none", "breakfast", "half", "full", "all_inclusive"] | None,
         Field(
-            description="The meal plan the source states: `none`, `breakfast`, `half` (breakfast and dinner), `full` (all meals) or `all_inclusive`; null when the source states no meal plan. A source that only says breakfast is included sets `breakfast_included`, not this.",
+            description='The meal plan the source states: `none`, `breakfast`, `half` (breakfast and dinner), `full` (all meals) or `all_inclusive`; null when the source states no meal plan. A source that only says breakfast is included sets `breakfast_included`, not this. A value that would only be our ruling about a booking engine that states no meal ("no meal named, so room only") is served as null, never as `none`.',
             title="Board",
         ),
     ] = None
     breakfast_included: Annotated[
         bool | None,
         Field(
-            description="The source's own statement that breakfast is included in the rate: true, false, or null when it does not say. A separate fact from `board` and never derived from it: a rate can read `breakfast_included: true` with `board: null` (breakfast at least; the source named no meal plan), and `board: half` with `breakfast_included: null`.",
+            description="The source's own statement that breakfast is included in the rate: true, false, or null when it does not say. A separate fact from `board` and never derived from it: a rate can read `breakfast_included: true` with `board: null` (breakfast at least; the source named no meal plan), and `board: half` with `breakfast_included: null`. A value that would only be our ruling about a booking engine that says nothing about breakfast is served as null, never as false.",
             title="Breakfast Included",
         ),
     ] = None
@@ -2058,10 +2150,17 @@ class Offer(BaseModel):
             title="Free Cancellation",
         ),
     ] = None
+    rate_access: Annotated[
+        Literal["public", "loyalty"] | None,
+        Field(
+            description="Who may book the rate, as the source states it. `public`: open to any guest. `loyalty`: needs membership of the hotel's or chain's own loyalty programme; listed so you see the hotel's full offer list, and not bookable through `POST /v2/bookings`. Null when the source does not say: null is not public, treat it as not known. When the source states nothing, `loyalty` can also come from the rate's own name where it says so outright (`Member Rate`, `Bonvoy Member`); a name never makes a rate `public` and never overrides what the source states. Rates that need a promo or corporate code, proof of eligibility (AAA, senior, military), or that the source restricts without saying how, are not returned.",
+            title="Rate Access",
+        ),
+    ] = None
     member_rate: Annotated[
         bool | None,
         Field(
-            description="True when the price is a member or loyalty rate that needs the guest signed in to the hotel's programme, false for a public rate, null when the source does not say. Member rates are listed so you see the hotel's full offer list; within a room they sort after public rates, and `POST /v2/bookings` accepts public rates only.",
+            description="The same fact as `rate_access`, as a flag: true exactly when `rate_access` is `loyalty` (a member or loyalty rate that needs the guest signed in to the hotel's programme), false exactly when it is `public`, null when the source does not say. Null is not public: treat it as not known. Within a room, rates stated public sort first, then those the source does not classify, then member rates. `POST /v2/bookings` refuses member rates (true); it accepts the others, and refuses at booking time a rate the engine then reports as restricted.",
             title="Member Rate",
         ),
     ] = None
@@ -2123,7 +2222,9 @@ class Offer(BaseModel):
     ] = None
     occupancy: Annotated[
         Occupancy | None,
-        Field(description="The party this price is for, totalled across all rooms."),
+        Field(
+            description="The party this price is for, totalled across all rooms; set only when the source states a room capacity or rate-plan limit that holds it. Null when it did not say, which is not a fit: judge it from the rate's own limits."
+        ),
     ] = None
     availability: Annotated[
         Literal["available", "sold_out", "unknown"] | None,
@@ -2144,6 +2245,13 @@ class Offer(BaseModel):
         Field(
             description="Page on the source where this price was observed; null when the source has no linkable page.",
             title="Url",
+        ),
+    ] = None
+    deep_link: Annotated[
+        str | None,
+        Field(
+            description="The hotel's own booking engine opened on this rate's stay and party, or null. An https URL; never a copy of `url`. Added in 2.10.0.",
+            title="Deep Link",
         ),
     ] = None
 
@@ -3194,6 +3302,12 @@ class ResolveResult(BaseModel):
             title="Booking Slug",
         ),
     ] = None
+    pricing: Annotated[
+        HotelPricing | None,
+        Field(
+            description="Whether the hotel can be priced on its own booking engine (2.7.0); present when `resolved`, null otherwise or when it could not be read."
+        ),
+    ] = None
 
 
 class ResolvedAmenity(BaseModel):
@@ -3858,8 +3972,8 @@ class Versions(BaseModel):
         extra="allow",
     )
     contract: Annotated[
-        str | None, Field(description="API contract version, `2.5`.", title="Contract")
-    ] = "2.5"
+        str | None, Field(description="API contract version, `2.10`.", title="Contract")
+    ] = "2.10"
     ranking: Annotated[
         str | None,
         Field(
@@ -4900,7 +5014,7 @@ class Job(BaseModel):
     result: Annotated[
         dict[str, Any] | None,
         Field(
-            description="The outcome once `succeeded`: the `POST /v2/rates` response for `rates.live`, plus `timings` (`queued_ms` waiting for the tenant's live slot, `engine_ms` of engine work after that slot is held — the engine deadline starts then and does not include the wait; and, when reported, two optional diagnostic fields: `stages`, an object of stage name to milliseconds, at most 40 names, which may change without notice, and `stage_tasks`, how many hotels reported any. Do not type `timings` as a map of integers); `{summary, lines, format, warnings}` for `rates.batch` (live batches also include `timings`, with `queued_ms` and `engine_ms` only); the reconcile result for `rooms.reconcile`. Null otherwise.",
+            description="The outcome once `succeeded`: the `POST /v2/rates` response for `rates.live`, plus `timings` (`queued_ms` waiting for the tenant's live slot, `engine_ms` of engine work after that slot is held — the engine deadline starts then and does not include the wait); `{summary, lines, format, warnings}` for `rates.batch` (live batches also include `timings`, with `queued_ms` and `engine_ms` only); the reconcile result for `rooms.reconcile`. Null otherwise.",
             title="Result",
         ),
     ] = None
@@ -5294,8 +5408,53 @@ class RateResult(BaseModel):
     reason: Annotated[
         str | None,
         Field(
-            description='Why this hotel has no priced offer, or why the input did not resolve. On `unresolved`, the `POST /v2/hotels/resolve` reason (`invalid_hotel_id`, `not_found`, `not_indexed`, …). On `unsupported`, `engine_not_live_enabled`. On `unknown`: `engine_blocked` (an edge block, or a cancel after blocks — not a timeout), `engine_timeout`, `engine_failed`, or a reason the booking engine stated (`sold_out`, `member_only`, `limit`, `min_stay`, `not_found`). The same codes are served on a cached read when that is why there is no price. On `observed` with no rooms, `sold_out` — the engine said nothing is available, and that result is billed. Null on a priced result and on a cached miss with no recorded cause. Values known when this SDK was built: `not_found`, `ambiguous_website`, `unparseable_booking_url`, `unparseable_website_url`, `unparseable_expedia_url`, `invalid_hotel_id`, `expedia_not_ingested`, `not_indexed`, `engine_not_supported`, `engine_identity_not_enabled`, `engine_identity_not_bound`, `engine_identity_ambiguous`, `engine_identity_limit`, `engine_identity_unavailable`, `engine_chain_code_required`, `ambiguous_name`, `sold_out`, `member_only`, `limit`, `min_stay`, `engine_blocked`, `engine_timeout`, `engine_failed`, `engine_not_live_enabled`. The API may add values; treat one you do not know as "other".',
+            description='Why this hotel has no priced offer, or why the input did not resolve. On `unresolved`, the `POST /v2/hotels/resolve` reason (`invalid_hotel_id`, `not_found`, `not_indexed`, …). On `unsupported`, `engine_not_live_enabled`. On `unknown`: `engine_blocked` (an edge block, or a cancel after blocks — not a timeout), `engine_timeout`, `engine_failed`, or a reason the booking engine stated (`sold_out`, `member_only`, `limit`, `min_stay`, `not_found`). The same codes are served on a cached read when that is why there is no price. On `observed` with no rooms, `sold_out` — the engine said nothing is available, and that result is billed. Null on a priced result. Since 2.7.0 an `unknown` result always names a cause: also `not_observed` (cached: no reading of this stay and party in `max_age_hours`), `party_not_supported`, `live_unavailable`, `live_budget_exhausted`, `no_offers_returned`, `offers_unusable` or `concurrent_check_no_price`; see `reason_detail`. Values known when this SDK was built: `not_found`, `ambiguous_website`, `unparseable_booking_url`, `unparseable_website_url`, `unparseable_expedia_url`, `invalid_hotel_id`, `expedia_not_ingested`, `not_indexed`, `engine_not_supported`, `engine_identity_not_enabled`, `engine_identity_not_bound`, `engine_identity_ambiguous`, `engine_identity_limit`, `engine_identity_unavailable`, `engine_chain_code_required`, `ambiguous_name`, `sold_out`, `member_only`, `limit`, `min_stay`, `engine_blocked`, `engine_timeout`, `engine_failed`, `engine_not_live_enabled`, `not_observed`, `party_not_supported`, `live_unavailable`, `live_budget_exhausted`, `no_offers_returned`, `offers_unusable`, `concurrent_check_no_price`. The API may add values; treat one you do not know as "other".',
             title="Reason",
+        ),
+    ] = None
+    reason_detail: Annotated[
+        Literal[
+            "not_found",
+            "ambiguous_website",
+            "unparseable_booking_url",
+            "unparseable_website_url",
+            "unparseable_expedia_url",
+            "invalid_hotel_id",
+            "expedia_not_ingested",
+            "not_indexed",
+            "engine_not_supported",
+            "engine_identity_not_enabled",
+            "engine_identity_not_bound",
+            "engine_identity_ambiguous",
+            "engine_identity_limit",
+            "engine_identity_unavailable",
+            "engine_chain_code_required",
+            "ambiguous_name",
+            "sold_out",
+            "member_only",
+            "limit",
+            "min_stay",
+            "engine_blocked",
+            "engine_timeout",
+            "engine_failed",
+            "engine_not_live_enabled",
+            "not_observed",
+            "party_not_supported",
+            "live_unavailable",
+            "live_budget_exhausted",
+            "no_offers_returned",
+            "offers_unusable",
+            "concurrent_check_no_price",
+            "channel_not_enabled",
+            "no_engine",
+            "engine_disabled",
+            "engine_not_live",
+            "hotel_not_mapped",
+        ]
+        | None,
+        Field(
+            description="The specific cause whenever the result has no price (2.7.0); null on a priced result. Equal to `reason`, except on `unsupported`, where `reason` stays `engine_not_live_enabled` and this says which: `channel_not_enabled` (the channel is not enabled for your team), `no_engine` (no booking engine is on record for the hotel), `engine_not_supported` (its engine is not one VistaLink reads), `engine_disabled` (the engine is marked unreachable or not bookable online), `engine_not_live` (read for cached prices but not on the live path), `hotel_not_mapped` (no booking-page address names this hotel). On `unknown`: `not_observed`, `party_not_supported` (this lane cannot price the party), `live_unavailable` (live checks off, paused or out of capacity; retry later), `live_budget_exhausted` (the team's daily third-party live budget is spent), `no_offers_returned` (the engine answered with no rate and no sold-out signal), `offers_unusable` (rates came back, none for this party or with a usable price), `concurrent_check_no_price` (another request was checking the same hotel, stay and party; its check got no price and this one did not repeat it), or a `reason` code. Open enum: treat an unknown value as other.",
+            title="Reason Detail",
         ),
     ] = None
     channel: Annotated[
@@ -5312,7 +5471,7 @@ class RateResult(BaseModel):
     observed_at: Annotated[
         AwareDatetime | None,
         Field(
-            description="When the newest price was observed, RFC 3339 UTC; null unless `observed` or `stale`.",
+            description="When the newest stored price for this stay was observed, RFC 3339 UTC; null unless `observed` or `stale`. Cached direct prices come from a once-a-day harvest per booking engine. Compare this value with the one you saw last: if it has not changed, the price has not been refreshed.",
             title="Observed At",
         ),
     ] = None
@@ -5321,6 +5480,13 @@ class RateResult(BaseModel):
         Field(
             description="Prices per room, cheapest room first; empty unless `observed` or `stale`.",
             title="Rooms",
+        ),
+    ] = None
+    live_source: Annotated[
+        Literal["checked", "shared", "reused"] | None,
+        Field(
+            description="On a `freshness: live` result that is `observed` (priced or sold out), which live check answered (2.7.0): `checked` (this request ran the hotel's engine), `shared` (another request was checking the same hotel, stay and party at the same moment and this one took its answer), `reused` (a live check of the same hotel, stay and party that finished at most 15 minutes earlier; `observed_at` says when). Billed the same in every case. Null on cached reads and on results with no observation.",
+            title="Live Source",
         ),
     ] = None
     no_price_reason: Annotated[
@@ -5420,7 +5586,7 @@ class RatesRequest(BaseModel):
     freshness: Annotated[
         Literal["cached", "live"] | None,
         Field(
-            description="`cached` answers now from stored prices; `live` reads the booking engines and answers 202 with a job (Build plan or higher). Stored direct prices exist for one party only: 2 adults in 1 room, no children. Any other party reads `unknown` on `cached` unless a live read priced it recently, so use `live` for it.",
+            description="`cached` answers now from stored prices; `live` reads the booking engines and answers 202 with a job (Build plan or higher). Stored direct prices exist for one party only: 2 adults in 1 room, no children. Any other party reads `unknown` on `cached` unless a live read priced it recently, so use `live` for it. Stored prices are refreshed at most once a day; see `observed_at`.",
             title="Freshness",
         ),
     ] = "cached"
@@ -5932,6 +6098,13 @@ class SearchFilters(BaseModel):
             title="Hotel Name",
         ),
     ] = None
+    has_direct_rates: Annotated[
+        bool | None,
+        Field(
+            description="True keeps only hotels with `pricing.cached_direct_rates` (a direct price for a future night observed in the last 7 days), a hard filter like `amenities`, applied while candidates are retrieved (2.7.0). Null or false applies no filter.",
+            title="Has Direct Rates",
+        ),
+    ] = None
 
 
 class SearchHotel(BaseModel):
@@ -6018,6 +6191,12 @@ class SearchHotel(BaseModel):
         CardRate | None,
         Field(
             description="The cheapest stored price for the stay; null when `rates` is `none` or no stay was given."
+        ),
+    ] = None
+    pricing: Annotated[
+        HotelPricing | None,
+        Field(
+            description="Whether the hotel can be priced on its own booking engine (2.7.0); null when it could not be read."
         ),
     ] = None
     why: Annotated[
@@ -6534,6 +6713,12 @@ class HotelDetailResponse(BaseModel):
     ] = None
     rates: Annotated[
         DetailRates | None, Field(description="Stored prices for the stay.")
+    ] = None
+    pricing: Annotated[
+        HotelPricing | None,
+        Field(
+            description="Whether the hotel can be priced on its own booking engine (2.7.0); null when it could not be read."
+        ),
     ] = None
     provenance: Annotated[
         Provenance | None, Field(description="Where the content comes from.")
