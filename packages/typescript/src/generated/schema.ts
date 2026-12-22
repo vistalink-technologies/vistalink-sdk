@@ -15,7 +15,7 @@ export interface paths {
         put?: never;
         /**
          * Resolve hotel identifiers to hotel_id
-         * @description Free and synchronous; needs the `search` scope. Up to 500 identifiers (a listing URL in `booking_url`, the hotel's own `website_url`, an `expedia_url`, or `name` + `city` + `country`) come back as one result each, in request order. An input that does not resolve carries its `status` and `reason` instead of failing the call.
+         * @description Free and synchronous; needs the `search` scope. Up to 50,000 identifiers (a listing URL in `booking_url`, that listing's numeric `booking_hotel_id`, the hotel's own `website_url`, an `expedia_url`, or `name` + `city` + `country`) come back as one result each, in request order. An input that does not resolve carries its `status` and `reason` instead of failing the call. At most 500 identifiers per call may be a `name` or an engine code. A call with more than 500 identifiers can take up to a minute: allow for that in your client's timeout, and accept gzip. `pricing` is null for a hotel that could not be read in time. One such call is answered at a time; another may get 429 with `Retry-After`.
          */
         post: operations["resolveHotels"];
         delete?: never;
@@ -828,6 +828,7 @@ export interface components {
          *         },
          *         "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
          *         "payment": "pay_at_hotel",
+         *         "rate_access": "public",
          *         "rate_name": "Flexible rate, breakfast included",
          *         "rate_plan_code": "FLEXBB",
          *         "room_id": "5b1e2f3a-0c4d-4e5f-8a9b-1c2d3e4f5a6b",
@@ -911,6 +912,7 @@ export interface components {
          *         },
          *         "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
          *         "payment": "pay_at_hotel",
+         *         "rate_access": "public",
          *         "rate_name": "Flexible rate, breakfast included",
          *         "rate_plan_code": "FLEXBB",
          *         "room_id": "5b1e2f3a-0c4d-4e5f-8a9b-1c2d3e4f5a6b",
@@ -1013,6 +1015,7 @@ export interface components {
          *         },
          *         "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
          *         "payment": "pay_at_hotel",
+         *         "rate_access": "public",
          *         "rate_name": "Flexible rate, breakfast included",
          *         "rate_plan_code": "FLEXBB",
          *         "room_id": "5b1e2f3a-0c4d-4e5f-8a9b-1c2d3e4f5a6b",
@@ -1122,6 +1125,7 @@ export interface components {
          *         },
          *         "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
          *         "payment": "pay_at_hotel",
+         *         "rate_access": "public",
          *         "rate_name": "Flexible rate, breakfast included",
          *         "rate_plan_code": "FLEXBB",
          *         "room_id": "5b1e2f3a-0c4d-4e5f-8a9b-1c2d3e4f5a6b",
@@ -2459,10 +2463,10 @@ export interface components {
         DetailWarning: {
             /**
              * Code
-             * @description `rates_party_unsupported` (stored rates cover adults-only parties), `channel_unavailable` (the third-party channel was left out), `refresh_requires_dates` or `refresh_unavailable` (no live job was started).
+             * @description `rates_party_unsupported` (stored rates cover adults-only parties), `channel_unavailable` (the third-party channel was left out), `refresh_requires_dates` or `refresh_unavailable` (no live job was started), `content_unavailable` (the sections named in `sections` could not be read just now: an empty value there does not mean the hotel has none; retry).
              * @enum {string}
              */
-            code: "rates_party_unsupported" | "channel_unavailable" | "refresh_requires_dates" | "refresh_unavailable";
+            code: "rates_party_unsupported" | "channel_unavailable" | "refresh_requires_dates" | "refresh_unavailable" | "content_unavailable";
             /**
              * Message
              * @description Explanation in English.
@@ -2473,6 +2477,11 @@ export interface components {
              * @description The channel left out, `third_party`; set only on `channel_unavailable`.
              */
             channel?: "third_party" | null;
+            /**
+             * Sections
+             * @description The sections that could not be read; set only on `content_unavailable`.
+             */
+            sections?: string[] | null;
         };
         /**
          * Engine
@@ -2496,7 +2505,7 @@ export interface components {
             live_rates: boolean;
             /**
              * Book
-             * @description True when bookings can be made on this engine.
+             * @description True when bookings can be made on this engine: `POST /v2/bookings` accepts its direct offers. False while bookings are not available to your key.
              */
             book: boolean;
             /**
@@ -2508,9 +2517,14 @@ export interface components {
             success_class?: "high" | "medium" | "low" | "unmeasured";
             /**
              * Hotel Count
-             * @description Indexed hotels on this engine; null when none or not counted.
+             * @description Listed hotels whose catalogue label names this engine; null when none or not counted. A label is not a working mapping: use `priced_hotel_count` for how many can be priced.
              */
             hotel_count?: number | null;
+            /**
+             * Priced Hotel Count
+             * @description Hotels with a direct price observed on this engine in the 30 days before `priced_counts_measured_at` (2.7.0): measured, not inferred from catalogue labels. Null until measured.
+             */
+            priced_hotel_count?: number | null;
         };
         /**
          * EngineList
@@ -2542,6 +2556,11 @@ export interface components {
              * @description Supported engines, most hotels first.
              */
             engines: components["schemas"]["Engine"][];
+            /**
+             * Priced Counts Measured At
+             * @description When `priced_hotel_count` was measured, RFC 3339 UTC (2.7.0); re-measured every few hours. Null until the first measurement.
+             */
+            priced_counts_measured_at?: string | null;
         };
         /**
          * ErrorBody
@@ -2712,7 +2731,7 @@ export interface components {
          *       },
          *       "request_id": "req_8f2c1a9b3d4e5f60",
          *       "status": "ok",
-         *       "version": "2.5.0"
+         *       "version": "2.13.1"
          *     }
          */
         Health: {
@@ -2724,8 +2743,8 @@ export interface components {
             status: "ok" | "degraded";
             /**
              * Version
-             * @description API version, `2.5.0`; the OpenAPI document's `info.version`.
-             * @default 2.5.0
+             * @description API version, `2.13.1`; the OpenAPI document's `info.version`.
+             * @default 2.13.1
              */
             version?: string;
             /**
@@ -2855,6 +2874,7 @@ export interface components {
          *                 },
          *                 "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
          *                 "payment": "pay_at_hotel",
+         *                 "rate_access": "public",
          *                 "rate_name": "Flexible rate, breakfast included",
          *                 "rate_plan_code": "FLEXBB",
          *                 "room_id": "5b1e2f3a-0c4d-4e5f-8a9b-1c2d3e4f5a6b",
@@ -2959,6 +2979,7 @@ export interface components {
          *               },
          *               "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
          *               "payment": "pay_at_hotel",
+         *               "rate_access": "public",
          *               "rate_name": "Flexible rate, breakfast included",
          *               "rate_plan_code": "FLEXBB",
          *               "room_id": "5b1e2f3a-0c4d-4e5f-8a9b-1c2d3e4f5a6b",
@@ -3048,6 +3069,8 @@ export interface components {
             guest_voice?: components["schemas"]["GuestVoice"] | null;
             /** @description Stored prices for the stay. */
             rates?: components["schemas"]["DetailRates"] | null;
+            /** @description Whether the hotel can be priced on its own booking engine (2.7.0); null when it could not be read. */
+            pricing?: components["schemas"]["HotelPricing"] | null;
             /** @description Where the content comes from. */
             provenance?: components["schemas"]["Provenance"] | null;
             /**
@@ -3059,7 +3082,7 @@ export interface components {
         /**
          * HotelIdentifier
          * @description A hotel named by something other than its `hotel_id`. Send exactly one form:
-         *     `booking_url`, `website_url`, `expedia_url`, `name` with `city` (and ideally `country`), or
+         *     `booking_url`, `booking_hotel_id`, `website_url`, `expedia_url`, `name` with `city` (and ideally `country`), or
          *     `engine` with `engine_hotel_id` (and `chain_code` where the engine has chains).
          */
         HotelIdentifier: {
@@ -3068,6 +3091,11 @@ export interface components {
              * @description An OTA listing URL of the form `https://www.booking.com/hotel/{cc}/{slug}.html`; matched on the listing slug.
              */
             booking_url?: string | null;
+            /**
+             * Booking Hotel Id
+             * @description The numeric property id of the same OTA listing `booking_url` points at, for example `8244638`; digits only, sent as a string (a JSON number is accepted too). The answer is `exact` or it does not resolve. Not the `booking_id` of a reservation.
+             */
+            booking_hotel_id?: string | null;
             /**
              * Website Url
              * @description The hotel's own website; only the host is matched, so a bare domain works too.
@@ -3108,6 +3136,40 @@ export interface components {
              * @description The engine's code for the hotel's chain, such as the SynXis chain id `24876`; only with `engine`. Required for engines that have chains (SynXis): a hotel code is unique inside its chain, not across the engine. Leave it out for engines without chains (Accor).
              */
             chain_code?: string | null;
+        };
+        /**
+         * HotelPricing
+         * @description Whether VistaLink can price this hotel on its own booking engine (API 2.7.0).
+         *
+         *     Read from the same rules the rates calls apply, at the time of the call. It says what a rates
+         *     call can do for the hotel, not what a given stay costs.
+         */
+        HotelPricing: {
+            /**
+             * Engine
+             * @description Code of the hotel's booking engine as the rates calls read it, for example `SYNXIS` (see `GET /v2/engines`); null when none we read is on record.
+             */
+            engine?: string | null;
+            /**
+             * Live Rates
+             * @description True when `POST /v2/rates` with `freshness: live` would run this hotel's engine. A live check can still fail or find nothing; false means it would answer `unsupported` (or `unknown` with `live_unavailable`, or 403 `not_yet_available` while live rates are switched off) without trying.
+             */
+            live_rates: boolean;
+            /**
+             * Live Rates Detail
+             * @description Why `live_rates` is false, with the codes of `RateResult.reason_detail`: `no_engine`, `engine_not_supported`, `engine_disabled`, `engine_not_live`, `hotel_not_mapped`, `live_unavailable`. Null when `live_rates` is true.
+             */
+            live_rates_detail?: ("no_engine" | "engine_not_supported" | "engine_disabled" | "engine_not_live" | "hotel_not_mapped" | "live_unavailable") | null;
+            /**
+             * Cached Direct Rates
+             * @description True when a direct price for a future night was observed within the last 7 days, the longest window `freshness: cached` serves (`max_age_hours` 168). Whether a given stay and party has one is only known by asking.
+             */
+            cached_direct_rates: boolean;
+            /**
+             * Direct Rates Observed At
+             * @description When a direct price for a future night of this hotel was last observed, RFC 3339 UTC, however old; null when none is held.
+             */
+            direct_rates_observed_at?: string | null;
         };
         /**
          * ImageRef
@@ -3201,7 +3263,7 @@ export interface components {
             estimated_seconds?: number | null;
             /**
              * Result
-             * @description The outcome once `succeeded`: the `POST /v2/rates` response for `rates.live`, plus `timings` (`queued_ms` waiting for the tenant's live slot, `engine_ms` of engine work after that slot is held — the engine deadline starts then and does not include the wait; and, when reported, two optional diagnostic fields: `stages`, an object of stage name to milliseconds, at most 40 names, which may change without notice, and `stage_tasks`, how many hotels reported any. Do not type `timings` as a map of integers); `{summary, lines, format, warnings}` for `rates.batch` (live batches also include `timings`, with `queued_ms` and `engine_ms` only); the reconcile result for `rooms.reconcile`. Null otherwise.
+             * @description The outcome once `succeeded`: the `POST /v2/rates` response for `rates.live`, plus `timings` (`queued_ms` waiting for the tenant's live slot, `engine_ms` of engine work after that slot is held — the engine deadline starts then and does not include the wait); `{summary, lines, format, warnings}` for `rates.batch` (live batches also include `timings`, with `queued_ms` and `engine_ms` only); the reconcile result for `rooms.reconcile`. Null otherwise.
              */
             result?: {
                 [key: string]: unknown;
@@ -3246,7 +3308,7 @@ export interface components {
          *       "jobs": [
          *         {
          *           "billing": {
-         *             "amount": "0.04",
+         *             "amount": "0.02",
          *             "currency": "USD",
          *             "sku": "rates.direct.live",
          *             "units": 1
@@ -3321,6 +3383,7 @@ export interface components {
          *                         },
          *                         "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
          *                         "payment": "pay_at_hotel",
+         *                         "rate_access": "public",
          *                         "rate_name": "Flexible rate, breakfast included",
          *                         "rate_plan_code": "FLEXBB",
          *                         "room_id": "5b1e2f3a-0c4d-4e5f-8a9b-1c2d3e4f5a6b",
@@ -3647,6 +3710,7 @@ export interface components {
          *       },
          *       "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
          *       "payment": "pay_at_hotel",
+         *       "rate_access": "public",
          *       "rate_name": "Flexible rate, breakfast included",
          *       "rate_plan_code": "FLEXBB",
          *       "room_id": "5b1e2f3a-0c4d-4e5f-8a9b-1c2d3e4f5a6b",
@@ -3723,7 +3787,7 @@ export interface components {
             nightly_avg?: string | null;
             /**
              * Includes Taxes
-             * @description True when `total` includes all taxes and fees. False when the source says some are charged on top: those with a known amount are listed in `excluded_charges`, and an empty list then means the source did not state the amount. Null when the source does not say.
+             * @description The source's stated basis for `total`: true when it includes VAT (or the local sales tax), not a claim that every city tax or resort fee is inside it. False when the source says tax or a mandatory charge is on top: those with a known amount are listed in `excluded_charges`, and an empty list then means the source did not state the amount. Null when the source does not say.
              */
             includes_taxes?: boolean | null;
             /**
@@ -3757,18 +3821,33 @@ export interface components {
              */
             fees?: components["schemas"]["ChargeItem"][] | null;
             /**
+             * Fees Unpriced
+             * @description True when the source names a mandatory charge (a city tax, a per-guest fee) that `total` leaves out and states no amount for; false when it states there is none; null when it does not say.
+             */
+            fees_unpriced?: boolean | null;
+            /**
+             * Due At Hotel
+             * @description The part of `total` the source says is paid at the hotel (a city tax, a resort fee, or the whole stay on a pay-at-hotel rate), in `currency`; null when the source does not say.
+             */
+            due_at_hotel?: string | null;
+            /**
+             * Due At Booking
+             * @description `total` minus `due_at_hotel` on a prepay rate: what is charged at booking. Null unless both are known and `payment` is `prepay`.
+             */
+            due_at_booking?: string | null;
+            /**
              * Rooms Left
              * @description Number of rooms of this type the source shows as still bookable at this rate for the whole stay, a count of rooms and never of guests. Sources cap what they show, so read it as at least this many when it equals the source's cap. Null when the source does not say.
              */
             rooms_left?: number | null;
             /**
              * Board
-             * @description The meal plan the source states: `none`, `breakfast`, `half` (breakfast and dinner), `full` (all meals) or `all_inclusive`; null when the source states no meal plan. A source that only says breakfast is included sets `breakfast_included`, not this.
+             * @description The meal plan the source states: `none`, `breakfast`, `half` (breakfast and dinner), `full` (all meals) or `all_inclusive`; null when the source states no meal plan. A source that only says breakfast is included sets `breakfast_included`, not this. A value that would only be our ruling about a booking engine that states no meal ("no meal named, so room only") is served as null, never as `none`.
              */
             board?: ("none" | "breakfast" | "half" | "full" | "all_inclusive") | null;
             /**
              * Breakfast Included
-             * @description The source's own statement that breakfast is included in the rate: true, false, or null when it does not say. A separate fact from `board` and never derived from it: a rate can read `breakfast_included: true` with `board: null` (breakfast at least; the source named no meal plan), and `board: half` with `breakfast_included: null`.
+             * @description The source's own statement that breakfast is included in the rate: true, false, or null when it does not say. A separate fact from `board` and never derived from it: a rate can read `breakfast_included: true` with `board: null` (breakfast at least; the source named no meal plan), and `board: half` with `breakfast_included: null`. A value that would only be our ruling about a booking engine that says nothing about breakfast is served as null, never as false.
              */
             breakfast_included?: boolean | null;
             /**
@@ -3777,8 +3856,13 @@ export interface components {
              */
             free_cancellation?: boolean | null;
             /**
+             * Rate Access
+             * @description Who may book the rate, as the source states it. `public`: open to any guest. `loyalty`: needs membership of the hotel's or chain's own loyalty programme; listed so you see the hotel's full offer list, and not bookable through `POST /v2/bookings`. Null when the source does not say: null is not public, treat it as not known. When the source states nothing, `loyalty` can also come from the rate's own name where it says so outright (`Member Rate`, `Bonvoy Member`); a name never makes a rate `public` and never overrides what the source states. Rates that need a promo or corporate code, proof of eligibility (AAA, senior, military), or that the source restricts without saying how, are not returned.
+             */
+            rate_access?: ("public" | "loyalty") | null;
+            /**
              * Member Rate
-             * @description True when the price is a member or loyalty rate that needs the guest signed in to the hotel's programme, false for a public rate, null when the source does not say. Member rates are listed so you see the hotel's full offer list; within a room they sort after public rates, and `POST /v2/bookings` accepts public rates only.
+             * @description The same fact as `rate_access`, as a flag: true exactly when `rate_access` is `loyalty` (a member or loyalty rate that needs the guest signed in to the hotel's programme), false exactly when it is `public`, null when the source does not say. Null is not public: treat it as not known. Within a room, rates stated public sort first, then those the source does not classify, then member rates. `POST /v2/bookings` refuses member rates (true); it accepts the others, and refuses at booking time a rate the engine then reports as restricted.
              */
             member_rate?: boolean | null;
             /**
@@ -3821,7 +3905,7 @@ export interface components {
              * @description True when the source requires a card or a deposit to guarantee the booking, false when it states none is needed, null when it does not say.
              */
             guarantee_required?: boolean | null;
-            /** @description The party this price is for, totalled across all rooms. */
+            /** @description The party this price is for, totalled across all rooms; set only when the source states a room capacity or rate-plan limit that holds it. Null when it did not say, which is not a fit: judge it from the rate's own limits. */
             occupancy?: components["schemas"]["Occupancy"] | null;
             /**
              * Availability
@@ -3840,6 +3924,11 @@ export interface components {
              * @description Page on the source where this price was observed; null when the source has no linkable page.
              */
             url?: string | null;
+            /**
+             * Deep Link
+             * @description The hotel's own booking engine opened on this rate's stay and party, or null. An https URL; never a copy of `url`. Added in 2.10.0.
+             */
+            deep_link?: string | null;
         };
         /**
          * Override
@@ -4827,7 +4916,7 @@ export interface components {
              * Resolved Basis
              * @description What the match rests on, as on resolve (`hotel_id`, `engine_identity`, `name_city`, …).
              */
-            resolved_basis?: ("booking_slug" | "trusted_website_identity" | "website_host" | "expedia_id" | "name_city" | "hotel_id" | "engine_identity") | null;
+            resolved_basis?: ("booking_slug" | "booking_hotel_id" | "trusted_website_identity" | "website_host" | "expedia_id" | "name_city" | "hotel_id" | "engine_identity") | null;
             /**
              * Resolved Confidence
              * @description Score from 0 to 1 on a `probable` match; null on `exact` and `verified`.
@@ -4841,9 +4930,14 @@ export interface components {
             status: "observed" | "stale" | "unknown" | "unsupported" | "unresolved";
             /**
              * Reason
-             * @description Why this hotel has no priced offer, or why the input did not resolve. On `unresolved`, the `POST /v2/hotels/resolve` reason (`invalid_hotel_id`, `not_found`, `not_indexed`, …). On `unsupported`, `engine_not_live_enabled`. On `unknown`: `engine_blocked` (an edge block, or a cancel after blocks — not a timeout), `engine_timeout`, `engine_failed`, or a reason the booking engine stated (`sold_out`, `member_only`, `limit`, `min_stay`, `not_found`). The same codes are served on a cached read when that is why there is no price. On `observed` with no rooms, `sold_out` — the engine said nothing is available, and that result is billed. Null on a priced result and on a cached miss with no recorded cause.
+             * @description Why this hotel has no priced offer, or why the input did not resolve. On `unresolved`, the `POST /v2/hotels/resolve` reason (`invalid_hotel_id`, `not_found`, `not_indexed`, …). On `unsupported`, `engine_not_live_enabled`. On `unknown`: `engine_blocked` (an edge block, or a cancel after blocks — not a timeout), `engine_timeout`, `engine_failed`, or a reason the booking engine stated (`sold_out`, `member_only`, `limit`, `min_stay`, `not_found`). The same codes are served on a cached read when that is why there is no price. On `observed` with no rooms, `sold_out` — the engine said nothing is available, and that result is billed. Null on a priced result. Since 2.7.0 an `unknown` result always names a cause: also `not_observed` (cached: no reading of this stay and party in `max_age_hours`), `party_not_supported`, `live_unavailable`, `live_budget_exhausted`, `no_offers_returned`, `offers_unusable` or `concurrent_check_no_price`; see `reason_detail`.
              */
-            reason?: ("not_found" | "ambiguous_website" | "unparseable_booking_url" | "unparseable_website_url" | "unparseable_expedia_url" | "invalid_hotel_id" | "expedia_not_ingested" | "not_indexed" | "engine_not_supported" | "engine_identity_not_enabled" | "engine_identity_not_bound" | "engine_identity_ambiguous" | "engine_identity_limit" | "engine_identity_unavailable" | "engine_chain_code_required" | "ambiguous_name" | "sold_out" | "member_only" | "limit" | "min_stay" | "engine_blocked" | "engine_timeout" | "engine_failed" | "engine_not_live_enabled") | null;
+            reason?: ("not_found" | "ambiguous_website" | "unparseable_booking_url" | "unparseable_website_url" | "unparseable_expedia_url" | "invalid_hotel_id" | "expedia_not_ingested" | "not_indexed" | "engine_not_supported" | "engine_identity_not_enabled" | "engine_identity_not_bound" | "engine_identity_ambiguous" | "engine_identity_limit" | "engine_identity_unavailable" | "engine_chain_code_required" | "ambiguous_name" | "ambiguous_booking_hotel_id" | "unparseable_booking_hotel_id" | "sold_out" | "member_only" | "limit" | "min_stay" | "engine_blocked" | "engine_timeout" | "engine_failed" | "engine_not_live_enabled" | "not_observed" | "party_not_supported" | "live_unavailable" | "live_budget_exhausted" | "no_offers_returned" | "offers_unusable" | "concurrent_check_no_price") | null;
+            /**
+             * Reason Detail
+             * @description The specific cause whenever the result has no price (2.7.0); null on a priced result. Equal to `reason`, except on `unsupported`, where `reason` stays `engine_not_live_enabled` and this says which: `channel_not_enabled` (the channel is not enabled for your team), `no_engine` (no booking engine is on record for the hotel), `engine_not_supported` (its engine is not one VistaLink reads), `engine_disabled` (the engine is marked unreachable or not bookable online), `engine_not_live` (read for cached prices but not on the live path), `hotel_not_mapped` (no booking-page address names this hotel). On `unknown`: `not_observed`, `party_not_supported` (this lane cannot price the party), `live_unavailable` (live checks off, paused or out of capacity; retry later), `live_budget_exhausted` (the team's daily third-party live budget is spent), `no_offers_returned` (the engine answered with no rate and no sold-out signal), `offers_unusable` (rates came back, none for this party or with a usable price), `concurrent_check_no_price` (another request was checking the same hotel, stay and party; its check got no price and this one did not repeat it), or a `reason` code. Open enum: treat an unknown value as other.
+             */
+            reason_detail?: ("not_found" | "ambiguous_website" | "unparseable_booking_url" | "unparseable_website_url" | "unparseable_expedia_url" | "invalid_hotel_id" | "expedia_not_ingested" | "not_indexed" | "engine_not_supported" | "engine_identity_not_enabled" | "engine_identity_not_bound" | "engine_identity_ambiguous" | "engine_identity_limit" | "engine_identity_unavailable" | "engine_chain_code_required" | "ambiguous_name" | "ambiguous_booking_hotel_id" | "unparseable_booking_hotel_id" | "sold_out" | "member_only" | "limit" | "min_stay" | "engine_blocked" | "engine_timeout" | "engine_failed" | "engine_not_live_enabled" | "not_observed" | "party_not_supported" | "live_unavailable" | "live_budget_exhausted" | "no_offers_returned" | "offers_unusable" | "concurrent_check_no_price" | "channel_not_enabled" | "no_engine" | "engine_disabled" | "engine_not_live" | "hotel_not_mapped") | null;
             /**
              * Channel
              * @description The channel read, as requested.
@@ -4856,7 +4950,7 @@ export interface components {
             engine?: string | null;
             /**
              * Observed At
-             * @description When the newest price was observed, RFC 3339 UTC; null unless `observed` or `stale`.
+             * @description When the newest stored price for this stay was observed, RFC 3339 UTC; null unless `observed` or `stale`. Cached direct prices come from a once-a-day harvest per booking engine. Compare this value with the one you saw last: if it has not changed, the price has not been refreshed.
              */
             observed_at?: string | null;
             /**
@@ -4864,6 +4958,11 @@ export interface components {
              * @description Prices per room, cheapest room first; empty unless `observed` or `stale`.
              */
             rooms?: components["schemas"]["RateRoom"][];
+            /**
+             * Live Source
+             * @description On a `freshness: live` result that is `observed` (priced or sold out), which live check answered (2.7.0): `checked` (this request ran the hotel's engine), `shared` (another request was checking the same hotel, stay and party at the same moment and this one took its answer), `reused` (a live check of the same hotel, stay and party that finished at most 15 minutes earlier; `observed_at` says when). Billed the same in every case. Null on cached reads and on results with no observation.
+             */
+            live_source?: ("checked" | "shared" | "reused") | null;
             /**
              * No Price Reason
              * @deprecated
@@ -5001,7 +5100,7 @@ export interface components {
             channel?: "direct" | "third_party";
             /**
              * Freshness
-             * @description `cached` answers now from stored prices; `live` reads the booking engines and answers 202 with a job (Build plan or higher). Stored direct prices exist for one party only: 2 adults in 1 room, no children. Any other party reads `unknown` on `cached` unless a live read priced it recently, so use `live` for it.
+             * @description `cached` answers now from stored prices; `live` reads the booking engines and answers 202 with a job (Build plan or higher). Stored direct prices exist for one party only: 2 adults in 1 room, no children. Any other party reads `unknown` on `cached` unless a live read priced it recently, so use `live` for it. Stored prices are refreshed at most once a day; see `observed_at`.
              * @default cached
              * @enum {string}
              */
@@ -5084,6 +5183,7 @@ export interface components {
          *                   },
          *                   "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
          *                   "payment": "pay_at_hotel",
+         *                   "rate_access": "public",
          *                   "rate_name": "Flexible rate, breakfast included",
          *                   "rate_plan_code": "FLEXBB",
          *                   "room_id": "5b1e2f3a-0c4d-4e5f-8a9b-1c2d3e4f5a6b",
@@ -5795,6 +5895,9 @@ export interface components {
          *           "booking_url": "https://www.booking.com/hotel/it/umilta-36.en-gb.html"
          *         },
          *         {
+         *           "booking_hotel_id": "8244638"
+         *         },
+         *         {
          *           "website_url": "https://umilta36.com"
          *         },
          *         {
@@ -5816,7 +5919,7 @@ export interface components {
         ResolveRequest: {
             /**
              * Identifiers
-             * @description Between 1 and 500 hotels to resolve, each in one identifier form; results come back in the same order.
+             * @description Between 1 and 50,000 hotels to resolve, each in one identifier form; results come back in the same order. At most 500 of them may be named by `name` or by `engine`, which are looked up one by one.
              */
             identifiers: components["schemas"]["HotelIdentifier"][];
         };
@@ -5831,17 +5934,42 @@ export interface components {
          *           "hotel_id": "43d0be71-5f3c-4c8e-9a52-1d7e2b6f0a19",
          *           "input": 0,
          *           "match": "exact",
+         *           "pricing": {
+         *             "cached_direct_rates": true,
+         *             "direct_rates_observed_at": "2026-12-20T09:15:00Z",
+         *             "engine": "SYNXIS",
+         *             "live_rates": true
+         *           },
+         *           "status": "resolved"
+         *         },
+         *         {
+         *           "basis": "booking_hotel_id",
+         *           "hotel_id": "43d0be71-5f3c-4c8e-9a52-1d7e2b6f0a19",
+         *           "input": 1,
+         *           "match": "exact",
+         *           "pricing": {
+         *             "cached_direct_rates": true,
+         *             "direct_rates_observed_at": "2026-12-20T09:15:00Z",
+         *             "engine": "SYNXIS",
+         *             "live_rates": true
+         *           },
          *           "status": "resolved"
          *         },
          *         {
          *           "basis": "trusted_website_identity",
          *           "hotel_id": "43d0be71-5f3c-4c8e-9a52-1d7e2b6f0a19",
-         *           "input": 1,
+         *           "input": 2,
          *           "match": "verified",
+         *           "pricing": {
+         *             "cached_direct_rates": true,
+         *             "direct_rates_observed_at": "2026-12-20T09:15:00Z",
+         *             "engine": "SYNXIS",
+         *             "live_rates": true
+         *           },
          *           "status": "resolved"
          *         },
          *         {
-         *           "input": 2,
+         *           "input": 3,
          *           "reason": "expedia_not_ingested",
          *           "status": "unsupported"
          *         },
@@ -5849,11 +5977,24 @@ export interface components {
          *           "basis": "name_city",
          *           "confidence": 0.91,
          *           "hotel_id": "43d0be71-5f3c-4c8e-9a52-1d7e2b6f0a19",
-         *           "input": 3,
+         *           "input": 4,
          *           "match": "probable",
+         *           "pricing": {
+         *             "cached_direct_rates": true,
+         *             "direct_rates_observed_at": "2026-12-20T09:15:00Z",
+         *             "engine": "SYNXIS",
+         *             "live_rates": true
+         *           },
          *           "status": "resolved"
          *         }
-         *       ]
+         *       ],
+         *       "summary": {
+         *         "cached_direct_rates": 4,
+         *         "live_rates": 4,
+         *         "pricing_unknown": 0,
+         *         "resolved": 4,
+         *         "total": 5
+         *       }
          *     }
          */
         ResolveResponse: {
@@ -5864,6 +6005,8 @@ export interface components {
             request_id: string;
             /** @description What this call cost, or null when it was free. */
             billing?: components["schemas"]["Billing"] | null;
+            /** @description How many were matched and how many can be priced (2.13.0). */
+            summary?: components["schemas"]["ResolveSummary"] | null;
             /**
              * Results
              * @description One result per identifier, in request order.
@@ -5898,9 +6041,9 @@ export interface components {
             match?: ("exact" | "verified" | "probable") | null;
             /**
              * Basis
-             * @description What the match rests on, present only when resolved: `booking_slug`, `trusted_website_identity`, `website_host`, `expedia_id`, `name_city`, or `hotel_id` when a uuid was passed through.
+             * @description What the match rests on, present only when resolved: `booking_slug`, `booking_hotel_id`, `trusted_website_identity`, `website_host`, `expedia_id`, `name_city`, or `hotel_id` when a uuid was passed through.
              */
-            basis?: ("booking_slug" | "trusted_website_identity" | "website_host" | "expedia_id" | "name_city" | "hotel_id" | "engine_identity") | null;
+            basis?: ("booking_slug" | "booking_hotel_id" | "trusted_website_identity" | "website_host" | "expedia_id" | "name_city" | "hotel_id" | "engine_identity") | null;
             /**
              * Confidence
              * @description Score from 0 to 1 on `probable` matches: 0.8 for a website host, 0.5 to 0.95 for a name match by strength (lower when a second candidate is as strong); absent on `exact` and `verified`.
@@ -5908,14 +6051,47 @@ export interface components {
             confidence?: number | null;
             /**
              * Reason
-             * @description Why the input did not resolve; absent when `resolved`. `not_found`, `ambiguous_website` (the host belongs to several hotels), `unparseable_booking_url`, `unparseable_website_url`, `unparseable_expedia_url` or `invalid_hotel_id` with `unresolved`; `expedia_not_ingested` with `unsupported`; `not_indexed` with `known_unindexed`.
+             * @description Why the input did not resolve; absent when `resolved`. `not_found`, `ambiguous_website` (the host belongs to several hotels), `ambiguous_booking_hotel_id` (several listed hotels carry the id), `unparseable_booking_url`, `unparseable_booking_hotel_id`, `unparseable_website_url`, `unparseable_expedia_url` or `invalid_hotel_id` with `unresolved`; `expedia_not_ingested` with `unsupported`; `not_indexed` with `known_unindexed`.
              */
-            reason?: ("not_found" | "ambiguous_website" | "unparseable_booking_url" | "unparseable_website_url" | "unparseable_expedia_url" | "invalid_hotel_id" | "expedia_not_ingested" | "not_indexed" | "engine_not_supported" | "engine_identity_not_enabled" | "engine_identity_not_bound" | "engine_identity_ambiguous" | "engine_identity_limit" | "engine_identity_unavailable" | "engine_chain_code_required" | "ambiguous_name") | null;
+            reason?: ("not_found" | "ambiguous_website" | "unparseable_booking_url" | "unparseable_website_url" | "unparseable_expedia_url" | "invalid_hotel_id" | "expedia_not_ingested" | "not_indexed" | "engine_not_supported" | "engine_identity_not_enabled" | "engine_identity_not_bound" | "engine_identity_ambiguous" | "engine_identity_limit" | "engine_identity_unavailable" | "engine_chain_code_required" | "ambiguous_name" | "ambiguous_booking_hotel_id" | "unparseable_booking_hotel_id") | null;
             /**
              * Booking Slug
              * @description The listing slug as `{cc}/{slug}` in lower case, for example `it/umilta-36`; present only on `known_unindexed`.
              */
             booking_slug?: string | null;
+            /** @description Whether the hotel can be priced on its own booking engine (2.7.0); present when `resolved`, null otherwise or when it could not be read. */
+            pricing?: components["schemas"]["HotelPricing"] | null;
+        };
+        /**
+         * ResolveSummary
+         * @description Totals over `results[]`, one count per identifier sent: a hotel named twice counts twice.
+         */
+        ResolveSummary: {
+            /**
+             * Total
+             * @description Identifiers in the request.
+             */
+            total: number;
+            /**
+             * Resolved
+             * @description Identifiers matched to a hotel (`status` is `resolved`).
+             */
+            resolved: number;
+            /**
+             * Live Rates
+             * @description Matched, and the hotel's own booking engine can be checked live (`pricing.live_rates`).
+             */
+            live_rates: number;
+            /**
+             * Cached Direct Rates
+             * @description Matched, and a direct price for a future night was observed in the last 7 days (`pricing.cached_direct_rates`).
+             */
+            cached_direct_rates: number;
+            /**
+             * Pricing Unknown
+             * @description Matched, but `pricing` is null because it could not be read in time, or because the engines that can be checked live were not known at that moment. These are in neither of the two rates counts, so while this is above 0 those counts are minimums.
+             */
+            pricing_unknown: number;
         };
         /**
          * ResolvedAmenity
@@ -6248,6 +6424,11 @@ export interface components {
              * @description Part of the hotel's name to match.
              */
             hotel_name?: string | null;
+            /**
+             * Has Direct Rates
+             * @description True keeps only hotels with `pricing.cached_direct_rates` (a direct price for a future night observed in the last 7 days), a hard filter like `amenities`, applied while candidates are retrieved (2.7.0). Null or false applies no filter.
+             */
+            has_direct_rates?: boolean | null;
         };
         /**
          * SearchHotel
@@ -6311,6 +6492,8 @@ export interface components {
             summary?: string | null;
             /** @description The cheapest stored price for the stay; null when `rates` is `none` or no stay was given. */
             rate?: components["schemas"]["CardRate"] | null;
+            /** @description Whether the hotel can be priced on its own booking engine (2.7.0); null when it could not be read. */
+            pricing?: components["schemas"]["HotelPricing"] | null;
             /**
              * Why
              * @description Evidence for the hotel on each criterion of the query, up to 6 items; empty unless `ranking` is `semantic` (chat fills it from its own reasoning).
@@ -6534,7 +6717,7 @@ export interface components {
          *       "status": "completed",
          *       "total_estimate": 143,
          *       "versions": {
-         *         "contract": "2.5",
+         *         "contract": "2.13",
          *         "ranking": "r2026.10"
          *       },
          *       "warnings": [
@@ -6946,8 +7129,8 @@ export interface components {
         Versions: {
             /**
              * Contract
-             * @description API contract version, `2.5`.
-             * @default 2.5
+             * @description API contract version, `2.13`.
+             * @default 2.13
              */
             contract?: string;
             /**
@@ -7276,7 +7459,7 @@ export interface components {
          *       "created_at": "2026-10-07T09:30:00Z",
          *       "data": {
          *         "billing": {
-         *           "amount": "0.04",
+         *           "amount": "0.02",
          *           "currency": "USD",
          *           "sku": "rates.direct.live",
          *           "units": 1
@@ -7357,6 +7540,7 @@ export interface components {
          *                       },
          *                       "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
          *                       "payment": "pay_at_hotel",
+         *                       "rate_access": "public",
          *                       "rate_name": "Flexible rate, breakfast included",
          *                       "rate_plan_code": "FLEXBB",
          *                       "room_id": "5b1e2f3a-0c4d-4e5f-8a9b-1c2d3e4f5a6b",
@@ -7477,6 +7661,7 @@ export type Handoff = components['schemas']['Handoff'];
 export type Health = components['schemas']['Health'];
 export type HotelDetailResponse = components['schemas']['HotelDetailResponse'];
 export type HotelIdentifier = components['schemas']['HotelIdentifier'];
+export type HotelPricing = components['schemas']['HotelPricing'];
 export type ImageRef = components['schemas']['ImageRef'];
 export type Job = components['schemas']['Job'];
 export type JobError = components['schemas']['JobError'];
@@ -7534,6 +7719,7 @@ export type RelatedListing = components['schemas']['RelatedListing'];
 export type ResolveRequest = components['schemas']['ResolveRequest'];
 export type ResolveResponse = components['schemas']['ResolveResponse'];
 export type ResolveResult = components['schemas']['ResolveResult'];
+export type ResolveSummary = components['schemas']['ResolveSummary'];
 export type ResolvedAmenity = components['schemas']['ResolvedAmenity'];
 export type ResolvedBudget = components['schemas']['ResolvedBudget'];
 export type ResolvedCriteria = components['schemas']['ResolvedCriteria'];
@@ -7863,7 +8049,7 @@ export interface operations {
                  */
                 "Idempotency-Key"?: string;
                 /**
-                 * @description `wait=N` (whole seconds, 0 to 25) on a `freshness: live` request holds the response for up to N seconds. A job that finishes in that time answers 200 with the finished job, result included, and `Preference-Applied: wait=N`; otherwise the answer is the usual 202, and `GET /v2/jobs/{job_id}?wait=25` waits for the rest. Ignored on `cached`.
+                 * @description `wait=N` (whole seconds, 0 to 25) on a `freshness: live` request holds the response for up to N seconds. The answer is always 202 with the `Job`: a job that finishes in that time comes back terminal (`succeeded` or `failed`, `result` included, no `Retry-After`) with `Preference-Applied: wait=N`; otherwise it is still `queued` or `running`, with `Retry-After`, and `GET /v2/jobs/{job_id}?wait=25` waits for the rest. Read `status`, not the HTTP code, to know whether it finished. Ignored on `cached`.
                  * @example wait=25
                  */
                 Prefer?: string;
