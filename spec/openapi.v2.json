@@ -3,11 +3,11 @@
   "info": {
     "title": "VistaLink API",
     "description": "VistaLink hotel API v2, over a catalogue of 800,000 hotels worldwide. Authenticate with `Authorization: Bearer vl_live_…` (or `vl_test_…`). Money is a decimal string with a sibling ISO 4217 `currency`. Every response carries `request_id` and `billing` (null when free); errors are `{error: {code, message, request_id, details?}}`. Rate-limit headers `X-RateLimit-Limit/Remaining/Reset`, credit header `X-Credit-Remaining` (USD). Calls that return hotel data also carry the daily distinct-hotel allowance, `X-Hotel-Quota-Limit/Remaining/Reset` (absent on plans without one).",
-    "version": "2.5.0",
+    "version": "2.13.1",
     "summary": "Hotel resolution, search, content, rates, room reconciliation, booking and email quotes.",
     "contact": {
       "name": "VistaLink",
-      "email": "contact@vistalink.com",
+      "email": "enterprise-support@vistalink.com",
       "url": "https://vistalink.com/developers/docs"
     }
   },
@@ -23,7 +23,7 @@
           "Resolve"
         ],
         "summary": "Resolve hotel identifiers to hotel_id",
-        "description": "Free and synchronous; needs the `search` scope. Up to 500 identifiers (a listing URL in `booking_url`, the hotel's own `website_url`, an `expedia_url`, or `name` + `city` + `country`) come back as one result each, in request order. An input that does not resolve carries its `status` and `reason` instead of failing the call.",
+        "description": "Free and synchronous; needs the `search` scope. Up to 50,000 identifiers (a listing URL in `booking_url`, that listing's numeric `booking_hotel_id`, the hotel's own `website_url`, an `expedia_url`, or `name` + `city` + `country`) come back as one result each, in request order. An input that does not resolve carries its `status` and `reason` instead of failing the call. At most 500 identifiers per call may be a `name` or an engine code. A call with more than 500 identifiers can take up to a minute: allow for that in your client's timeout, and accept gzip. `pricing` is null for a hotel that could not be read in time. One such call is answered at a time; another may get 429 with `Retry-After`.",
         "operationId": "resolveHotels",
         "requestBody": {
           "content": {
@@ -640,7 +640,7 @@
           "rates.direct.cached",
           "rates.direct.live"
         ],
-        "x-vistalink-sku-rule": "Billed per hotel that comes back `observed`, or `stale` within `max_age_hours`. `unknown`, `unsupported` and `unresolved` are free.",
+        "x-vistalink-sku-rule": "Live: billed per distinct hotel with an available, positive-priced offer in the result. Cached: billed per hotel that comes back `observed`, or `stale` within `max_age_hours`. Unknown, unsupported, unresolved and live sold-out results are free.",
         "x-vistalink-cli": "vistalink rates get",
         "parameters": [
           {
@@ -658,7 +658,7 @@
             "name": "Prefer",
             "in": "header",
             "required": false,
-            "description": "`wait=N` (whole seconds, 0 to 25) on a `freshness: live` request holds the response for up to N seconds. A job that finishes in that time answers 200 with the finished job, result included, and `Preference-Applied: wait=N`; otherwise the answer is the usual 202, and `GET /v2/jobs/{job_id}?wait=25` waits for the rest. Ignored on `cached`.",
+            "description": "`wait=N` (whole seconds, 0 to 25) on a `freshness: live` request holds the response for up to N seconds. The answer is always 202 with the `Job`: a job that finishes in that time comes back terminal (`succeeded` or `failed`, `result` included, no `Retry-After`) with `Preference-Applied: wait=N`; otherwise it is still `queued` or `running`, with `Retry-After`, and `GET /v2/jobs/{job_id}?wait=25` waits for the rest. Read `status`, not the HTTP code, to know whether it finished. Ignored on `cached`.",
             "schema": {
               "type": "string",
               "pattern": "^wait=\\d{1,2}$"
@@ -775,7 +775,7 @@
           "rates.direct.live",
           "rates.batch"
         ],
-        "x-vistalink-sku-rule": "Same unit prices as `POST /v2/rates`, 25% off when at least 1,000 different hotels resolve; duplicate references and unresolved inputs do not count. Submission reserves credit for the undiscounted input hotel × stay matrix; unused credit is released at settlement.",
+        "x-vistalink-sku-rule": "Same unit prices as `POST /v2/rates`, 25% off when at least 1,000 different hotels resolve; duplicate references and unresolved inputs do not count. Live units require an available, positive-priced offer in the returned result. Submission reserves credit for the undiscounted input hotel × stay matrix; unused credit is released at settlement.",
         "x-vistalink-cli": "vistalink rates batch",
         "parameters": [
           {
@@ -3600,6 +3600,7 @@
               },
               "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
               "payment": "pay_at_hotel",
+              "rate_access": "public",
               "rate_name": "Flexible rate, breakfast included",
               "rate_plan_code": "FLEXBB",
               "room_id": "5b1e2f3a-0c4d-4e5f-8a9b-1c2d3e4f5a6b",
@@ -3683,6 +3684,7 @@
               },
               "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
               "payment": "pay_at_hotel",
+              "rate_access": "public",
               "rate_name": "Flexible rate, breakfast included",
               "rate_plan_code": "FLEXBB",
               "room_id": "5b1e2f3a-0c4d-4e5f-8a9b-1c2d3e4f5a6b",
@@ -3785,6 +3787,7 @@
               },
               "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
               "payment": "pay_at_hotel",
+              "rate_access": "public",
               "rate_name": "Flexible rate, breakfast included",
               "rate_plan_code": "FLEXBB",
               "room_id": "5b1e2f3a-0c4d-4e5f-8a9b-1c2d3e4f5a6b",
@@ -3894,6 +3897,7 @@
               },
               "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
               "payment": "pay_at_hotel",
+              "rate_access": "public",
               "rate_name": "Flexible rate, breakfast included",
               "rate_plan_code": "FLEXBB",
               "room_id": "5b1e2f3a-0c4d-4e5f-8a9b-1c2d3e4f5a6b",
@@ -6274,10 +6278,11 @@
               "rates_party_unsupported",
               "channel_unavailable",
               "refresh_requires_dates",
-              "refresh_unavailable"
+              "refresh_unavailable",
+              "content_unavailable"
             ],
             "title": "Code",
-            "description": "`rates_party_unsupported` (stored rates cover adults-only parties), `channel_unavailable` (the third-party channel was left out), `refresh_requires_dates` or `refresh_unavailable` (no live job was started)."
+            "description": "`rates_party_unsupported` (stored rates cover adults-only parties), `channel_unavailable` (the third-party channel was left out), `refresh_requires_dates` or `refresh_unavailable` (no live job was started), `content_unavailable` (the sections named in `sections` could not be read just now: an empty value there does not mean the hotel has none; retry)."
           },
           "message": {
             "anyOf": [
@@ -6303,6 +6308,21 @@
             ],
             "title": "Channel",
             "description": "The channel left out, `third_party`; set only on `channel_unavailable`."
+          },
+          "sections": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sections",
+            "description": "The sections that could not be read; set only on `content_unavailable`."
           }
         },
         "type": "object",
@@ -6332,7 +6352,7 @@
           "book": {
             "type": "boolean",
             "title": "Book",
-            "description": "True when bookings can be made on this engine."
+            "description": "True when bookings can be made on this engine: `POST /v2/bookings` accepts its direct offers. False while bookings are not available to your key."
           },
           "success_class": {
             "type": "string",
@@ -6356,7 +6376,19 @@
               }
             ],
             "title": "Hotel Count",
-            "description": "Indexed hotels on this engine; null when none or not counted."
+            "description": "Listed hotels whose catalogue label names this engine; null when none or not counted. A label is not a working mapping: use `priced_hotel_count` for how many can be priced."
+          },
+          "priced_hotel_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priced Hotel Count",
+            "description": "Hotels with a direct price observed on this engine in the 30 days before `priced_counts_measured_at` (2.7.0): measured, not inferred from catalogue labels. Null until measured."
           }
         },
         "type": "object",
@@ -6394,6 +6426,19 @@
             "type": "array",
             "title": "Engines",
             "description": "Supported engines, most hotels first."
+          },
+          "priced_counts_measured_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priced Counts Measured At",
+            "description": "When `priced_hotel_count` was measured, RFC 3339 UTC (2.7.0); re-measured every few hours. Null until the first measurement."
           }
         },
         "type": "object",
@@ -6697,8 +6742,8 @@
           "version": {
             "type": "string",
             "title": "Version",
-            "description": "API version, `2.5.0`; the OpenAPI document's `info.version`.",
-            "default": "2.5.0"
+            "description": "API version, `2.13.1`; the OpenAPI document's `info.version`.",
+            "default": "2.13.1"
           },
           "checks": {
             "additionalProperties": {
@@ -6738,7 +6783,7 @@
             },
             "request_id": "req_8f2c1a9b3d4e5f60",
             "status": "ok",
-            "version": "2.5.0"
+            "version": "2.13.1"
           }
         ]
       },
@@ -6915,6 +6960,17 @@
             ],
             "description": "Stored prices for the stay."
           },
+          "pricing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HotelPricing"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the hotel can be priced on its own booking engine (2.7.0); null when it could not be read."
+          },
           "provenance": {
             "anyOf": [
               {
@@ -7054,6 +7110,7 @@
                       },
                       "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
                       "payment": "pay_at_hotel",
+                      "rate_access": "public",
                       "rate_name": "Flexible rate, breakfast included",
                       "rate_plan_code": "FLEXBB",
                       "room_id": "5b1e2f3a-0c4d-4e5f-8a9b-1c2d3e4f5a6b",
@@ -7158,6 +7215,7 @@
                     },
                     "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
                     "payment": "pay_at_hotel",
+                    "rate_access": "public",
                     "rate_name": "Flexible rate, breakfast included",
                     "rate_plan_code": "FLEXBB",
                     "room_id": "5b1e2f3a-0c4d-4e5f-8a9b-1c2d3e4f5a6b",
@@ -7207,6 +7265,19 @@
             ],
             "title": "Booking Url",
             "description": "An OTA listing URL of the form `https://www.booking.com/hotel/{cc}/{slug}.html`; matched on the listing slug."
+          },
+          "booking_hotel_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Booking Hotel Id",
+            "description": "The numeric property id of the same OTA listing `booking_url` points at, for example `8244638`; digits only, sent as a string (a JSON number is accepted too). The answer is `exact` or it does not resolve. Not the `booking_id` of a reservation."
           },
           "website_url": {
             "anyOf": [
@@ -7322,7 +7393,73 @@
         "additionalProperties": false,
         "type": "object",
         "title": "HotelIdentifier",
-        "description": "A hotel named by something other than its `hotel_id`. Send exactly one form:\n`booking_url`, `website_url`, `expedia_url`, `name` with `city` (and ideally `country`), or\n`engine` with `engine_hotel_id` (and `chain_code` where the engine has chains)."
+        "description": "A hotel named by something other than its `hotel_id`. Send exactly one form:\n`booking_url`, `booking_hotel_id`, `website_url`, `expedia_url`, `name` with `city` (and ideally `country`), or\n`engine` with `engine_hotel_id` (and `chain_code` where the engine has chains)."
+      },
+      "HotelPricing": {
+        "properties": {
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine",
+            "description": "Code of the hotel's booking engine as the rates calls read it, for example `SYNXIS` (see `GET /v2/engines`); null when none we read is on record."
+          },
+          "live_rates": {
+            "type": "boolean",
+            "title": "Live Rates",
+            "description": "True when `POST /v2/rates` with `freshness: live` would run this hotel's engine. A live check can still fail or find nothing; false means it would answer `unsupported` (or `unknown` with `live_unavailable`, or 403 `not_yet_available` while live rates are switched off) without trying."
+          },
+          "live_rates_detail": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "no_engine",
+                  "engine_not_supported",
+                  "engine_disabled",
+                  "engine_not_live",
+                  "hotel_not_mapped",
+                  "live_unavailable"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Rates Detail",
+            "description": "Why `live_rates` is false, with the codes of `RateResult.reason_detail`: `no_engine`, `engine_not_supported`, `engine_disabled`, `engine_not_live`, `hotel_not_mapped`, `live_unavailable`. Null when `live_rates` is true."
+          },
+          "cached_direct_rates": {
+            "type": "boolean",
+            "title": "Cached Direct Rates",
+            "description": "True when a direct price for a future night was observed within the last 7 days, the longest window `freshness: cached` serves (`max_age_hours` 168). Whether a given stay and party has one is only known by asking."
+          },
+          "direct_rates_observed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direct Rates Observed At",
+            "description": "When a direct price for a future night of this hotel was last observed, RFC 3339 UTC, however old; null when none is held."
+          }
+        },
+        "type": "object",
+        "required": [
+          "live_rates",
+          "cached_direct_rates"
+        ],
+        "title": "HotelPricing",
+        "description": "Whether VistaLink can price this hotel on its own booking engine (API 2.7.0).\n\nRead from the same rules the rates calls apply, at the time of the call. It says what a rates\ncall can do for the hotel, not what a given stay costs."
       },
       "ImageRef": {
         "properties": {
@@ -7469,7 +7606,7 @@
               }
             ],
             "title": "Result",
-            "description": "The outcome once `succeeded`: the `POST /v2/rates` response for `rates.live`, plus `timings` (`queued_ms` waiting for the tenant's live slot, `engine_ms` of engine work after that slot is held — the engine deadline starts then and does not include the wait; and, when reported, two optional diagnostic fields: `stages`, an object of stage name to milliseconds, at most 40 names, which may change without notice, and `stage_tasks`, how many hotels reported any. Do not type `timings` as a map of integers); `{summary, lines, format, warnings}` for `rates.batch` (live batches also include `timings`, with `queued_ms` and `engine_ms` only); the reconcile result for `rooms.reconcile`. Null otherwise."
+            "description": "The outcome once `succeeded`: the `POST /v2/rates` response for `rates.live`, plus `timings` (`queued_ms` waiting for the tenant's live slot, `engine_ms` of engine work after that slot is held — the engine deadline starts then and does not include the wait); `{summary, lines, format, warnings}` for `rates.batch` (live batches also include `timings`, with `queued_ms` and `engine_ms` only); the reconcile result for `rooms.reconcile`. Null otherwise."
           },
           "result_url": {
             "anyOf": [
@@ -7617,7 +7754,7 @@
             "jobs": [
               {
                 "billing": {
-                  "amount": "0.04",
+                  "amount": "0.02",
                   "currency": "USD",
                   "sku": "rates.direct.live",
                   "units": 1
@@ -7692,6 +7829,7 @@
                               },
                               "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
                               "payment": "pay_at_hotel",
+                              "rate_access": "public",
                               "rate_name": "Flexible rate, breakfast included",
                               "rate_plan_code": "FLEXBB",
                               "room_id": "5b1e2f3a-0c4d-4e5f-8a9b-1c2d3e4f5a6b",
@@ -8232,7 +8370,7 @@
               }
             ],
             "title": "Includes Taxes",
-            "description": "True when `total` includes all taxes and fees. False when the source says some are charged on top: those with a known amount are listed in `excluded_charges`, and an empty list then means the source did not state the amount. Null when the source does not say."
+            "description": "The source's stated basis for `total`: true when it includes VAT (or the local sales tax), not a claim that every city tax or resort fee is inside it. False when the source says tax or a mandatory charge is on top: those with a known amount are listed in `excluded_charges`, and an empty list then means the source did not state the amount. Null when the source does not say."
           },
           "excluded_charges": {
             "items": {
@@ -8311,6 +8449,42 @@
             "title": "Fees",
             "description": "The mandatory fees one by one when the source itemises them; null when it does not."
           },
+          "fees_unpriced": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fees Unpriced",
+            "description": "True when the source names a mandatory charge (a city tax, a per-guest fee) that `total` leaves out and states no amount for; false when it states there is none; null when it does not say."
+          },
+          "due_at_hotel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At Hotel",
+            "description": "The part of `total` the source says is paid at the hotel (a city tax, a resort fee, or the whole stay on a pay-at-hotel rate), in `currency`; null when the source does not say."
+          },
+          "due_at_booking": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At Booking",
+            "description": "`total` minus `due_at_hotel` on a prepay rate: what is charged at booking. Null unless both are known and `payment` is `prepay`."
+          },
           "rooms_left": {
             "anyOf": [
               {
@@ -8340,7 +8514,7 @@
               }
             ],
             "title": "Board",
-            "description": "The meal plan the source states: `none`, `breakfast`, `half` (breakfast and dinner), `full` (all meals) or `all_inclusive`; null when the source states no meal plan. A source that only says breakfast is included sets `breakfast_included`, not this."
+            "description": "The meal plan the source states: `none`, `breakfast`, `half` (breakfast and dinner), `full` (all meals) or `all_inclusive`; null when the source states no meal plan. A source that only says breakfast is included sets `breakfast_included`, not this. A value that would only be our ruling about a booking engine that states no meal (\"no meal named, so room only\") is served as null, never as `none`."
           },
           "breakfast_included": {
             "anyOf": [
@@ -8352,7 +8526,7 @@
               }
             ],
             "title": "Breakfast Included",
-            "description": "The source's own statement that breakfast is included in the rate: true, false, or null when it does not say. A separate fact from `board` and never derived from it: a rate can read `breakfast_included: true` with `board: null` (breakfast at least; the source named no meal plan), and `board: half` with `breakfast_included: null`."
+            "description": "The source's own statement that breakfast is included in the rate: true, false, or null when it does not say. A separate fact from `board` and never derived from it: a rate can read `breakfast_included: true` with `board: null` (breakfast at least; the source named no meal plan), and `board: half` with `breakfast_included: null`. A value that would only be our ruling about a booking engine that says nothing about breakfast is served as null, never as false."
           },
           "free_cancellation": {
             "anyOf": [
@@ -8366,6 +8540,22 @@
             "title": "Free Cancellation",
             "description": "The rate's own term: true when it can be canceled free of charge (until `cancellation_deadline` when one is given), false when canceling carries a charge, null when unknown. False does not mean non-refundable; `cancellation_type` says what canceling costs now."
           },
+          "rate_access": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "public",
+                  "loyalty"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Access",
+            "description": "Who may book the rate, as the source states it. `public`: open to any guest. `loyalty`: needs membership of the hotel's or chain's own loyalty programme; listed so you see the hotel's full offer list, and not bookable through `POST /v2/bookings`. Null when the source does not say: null is not public, treat it as not known. When the source states nothing, `loyalty` can also come from the rate's own name where it says so outright (`Member Rate`, `Bonvoy Member`); a name never makes a rate `public` and never overrides what the source states. Rates that need a promo or corporate code, proof of eligibility (AAA, senior, military), or that the source restricts without saying how, are not returned."
+          },
           "member_rate": {
             "anyOf": [
               {
@@ -8376,7 +8566,7 @@
               }
             ],
             "title": "Member Rate",
-            "description": "True when the price is a member or loyalty rate that needs the guest signed in to the hotel's programme, false for a public rate, null when the source does not say. Member rates are listed so you see the hotel's full offer list; within a room they sort after public rates, and `POST /v2/bookings` accepts public rates only."
+            "description": "The same fact as `rate_access`, as a flag: true exactly when `rate_access` is `loyalty` (a member or loyalty rate that needs the guest signed in to the hotel's programme), false exactly when it is `public`, null when the source does not say. Null is not public: treat it as not known. Within a room, rates stated public sort first, then those the source does not classify, then member rates. `POST /v2/bookings` refuses member rates (true); it accepts the others, and refuses at booking time a rate the engine then reports as restricted."
           },
           "cancellation_type": {
             "anyOf": [
@@ -8496,7 +8686,7 @@
                 "type": "null"
               }
             ],
-            "description": "The party this price is for, totalled across all rooms."
+            "description": "The party this price is for, totalled across all rooms; set only when the source states a room capacity or rate-plan limit that holds it. Null when it did not say, which is not a fit: judge it from the rate's own limits."
           },
           "availability": {
             "type": "string",
@@ -8534,6 +8724,18 @@
             ],
             "title": "Url",
             "description": "Page on the source where this price was observed; null when the source has no linkable page."
+          },
+          "deep_link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deep Link",
+            "description": "The hotel's own booking engine opened on this rate's stay and party, or null. An https URL; never a copy of `url`. Added in 2.10.0."
           }
         },
         "type": "object",
@@ -8588,6 +8790,7 @@
             },
             "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
             "payment": "pay_at_hotel",
+            "rate_access": "public",
             "rate_name": "Flexible rate, breakfast included",
             "rate_plan_code": "FLEXBB",
             "room_id": "5b1e2f3a-0c4d-4e5f-8a9b-1c2d3e4f5a6b",
@@ -10407,6 +10610,7 @@
                 "type": "string",
                 "enum": [
                   "booking_slug",
+                  "booking_hotel_id",
                   "trusted_website_identity",
                   "website_host",
                   "expedia_id",
@@ -10469,6 +10673,8 @@
                   "engine_identity_unavailable",
                   "engine_chain_code_required",
                   "ambiguous_name",
+                  "ambiguous_booking_hotel_id",
+                  "unparseable_booking_hotel_id",
                   "sold_out",
                   "member_only",
                   "limit",
@@ -10476,7 +10682,14 @@
                   "engine_blocked",
                   "engine_timeout",
                   "engine_failed",
-                  "engine_not_live_enabled"
+                  "engine_not_live_enabled",
+                  "not_observed",
+                  "party_not_supported",
+                  "live_unavailable",
+                  "live_budget_exhausted",
+                  "no_offers_returned",
+                  "offers_unusable",
+                  "concurrent_check_no_price"
                 ]
               },
               {
@@ -10484,7 +10697,59 @@
               }
             ],
             "title": "Reason",
-            "description": "Why this hotel has no priced offer, or why the input did not resolve. On `unresolved`, the `POST /v2/hotels/resolve` reason (`invalid_hotel_id`, `not_found`, `not_indexed`, …). On `unsupported`, `engine_not_live_enabled`. On `unknown`: `engine_blocked` (an edge block, or a cancel after blocks — not a timeout), `engine_timeout`, `engine_failed`, or a reason the booking engine stated (`sold_out`, `member_only`, `limit`, `min_stay`, `not_found`). The same codes are served on a cached read when that is why there is no price. On `observed` with no rooms, `sold_out` — the engine said nothing is available, and that result is billed. Null on a priced result and on a cached miss with no recorded cause."
+            "description": "Why this hotel has no priced offer, or why the input did not resolve. On `unresolved`, the `POST /v2/hotels/resolve` reason (`invalid_hotel_id`, `not_found`, `not_indexed`, …). On `unsupported`, `engine_not_live_enabled`. On `unknown`: `engine_blocked` (an edge block, or a cancel after blocks — not a timeout), `engine_timeout`, `engine_failed`, or a reason the booking engine stated (`sold_out`, `member_only`, `limit`, `min_stay`, `not_found`). The same codes are served on a cached read when that is why there is no price. On `observed` with no rooms, `sold_out` — the engine said nothing is available, and that result is billed. Null on a priced result. Since 2.7.0 an `unknown` result always names a cause: also `not_observed` (cached: no reading of this stay and party in `max_age_hours`), `party_not_supported`, `live_unavailable`, `live_budget_exhausted`, `no_offers_returned`, `offers_unusable` or `concurrent_check_no_price`; see `reason_detail`."
+          },
+          "reason_detail": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not_found",
+                  "ambiguous_website",
+                  "unparseable_booking_url",
+                  "unparseable_website_url",
+                  "unparseable_expedia_url",
+                  "invalid_hotel_id",
+                  "expedia_not_ingested",
+                  "not_indexed",
+                  "engine_not_supported",
+                  "engine_identity_not_enabled",
+                  "engine_identity_not_bound",
+                  "engine_identity_ambiguous",
+                  "engine_identity_limit",
+                  "engine_identity_unavailable",
+                  "engine_chain_code_required",
+                  "ambiguous_name",
+                  "ambiguous_booking_hotel_id",
+                  "unparseable_booking_hotel_id",
+                  "sold_out",
+                  "member_only",
+                  "limit",
+                  "min_stay",
+                  "engine_blocked",
+                  "engine_timeout",
+                  "engine_failed",
+                  "engine_not_live_enabled",
+                  "not_observed",
+                  "party_not_supported",
+                  "live_unavailable",
+                  "live_budget_exhausted",
+                  "no_offers_returned",
+                  "offers_unusable",
+                  "concurrent_check_no_price",
+                  "channel_not_enabled",
+                  "no_engine",
+                  "engine_disabled",
+                  "engine_not_live",
+                  "hotel_not_mapped"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Detail",
+            "description": "The specific cause whenever the result has no price (2.7.0); null on a priced result. Equal to `reason`, except on `unsupported`, where `reason` stays `engine_not_live_enabled` and this says which: `channel_not_enabled` (the channel is not enabled for your team), `no_engine` (no booking engine is on record for the hotel), `engine_not_supported` (its engine is not one VistaLink reads), `engine_disabled` (the engine is marked unreachable or not bookable online), `engine_not_live` (read for cached prices but not on the live path), `hotel_not_mapped` (no booking-page address names this hotel). On `unknown`: `not_observed`, `party_not_supported` (this lane cannot price the party), `live_unavailable` (live checks off, paused or out of capacity; retry later), `live_budget_exhausted` (the team's daily third-party live budget is spent), `no_offers_returned` (the engine answered with no rate and no sold-out signal), `offers_unusable` (rates came back, none for this party or with a usable price), `concurrent_check_no_price` (another request was checking the same hotel, stay and party; its check got no price and this one did not repeat it), or a `reason` code. Open enum: treat an unknown value as other."
           },
           "channel": {
             "anyOf": [
@@ -10525,7 +10790,7 @@
               }
             ],
             "title": "Observed At",
-            "description": "When the newest price was observed, RFC 3339 UTC; null unless `observed` or `stale`."
+            "description": "When the newest stored price for this stay was observed, RFC 3339 UTC; null unless `observed` or `stale`. Cached direct prices come from a once-a-day harvest per booking engine. Compare this value with the one you saw last: if it has not changed, the price has not been refreshed."
           },
           "rooms": {
             "items": {
@@ -10534,6 +10799,23 @@
             "type": "array",
             "title": "Rooms",
             "description": "Prices per room, cheapest room first; empty unless `observed` or `stale`."
+          },
+          "live_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "checked",
+                  "shared",
+                  "reused"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Source",
+            "description": "On a `freshness: live` result that is `observed` (priced or sold out), which live check answered (2.7.0): `checked` (this request ran the hotel's engine), `shared` (another request was checking the same hotel, stay and party at the same moment and this one took its answer), `reused` (a live check of the same hotel, stay and party that finished at most 15 minutes earlier; `observed_at` says when). Billed the same in every case. Null on cached reads and on results with no observation."
           },
           "no_price_reason": {
             "anyOf": [
@@ -10760,7 +11042,7 @@
               "live"
             ],
             "title": "Freshness",
-            "description": "`cached` answers now from stored prices; `live` reads the booking engines and answers 202 with a job (Build plan or higher). Stored direct prices exist for one party only: 2 adults in 1 room, no children. Any other party reads `unknown` on `cached` unless a live read priced it recently, so use `live` for it.",
+            "description": "`cached` answers now from stored prices; `live` reads the booking engines and answers 202 with a job (Build plan or higher). Stored direct prices exist for one party only: 2 adults in 1 room, no children. Any other party reads `unknown` on `cached` unless a live read priced it recently, so use `live` for it. Stored prices are refreshed at most once a day; see `observed_at`.",
             "default": "cached"
           },
           "max_age_hours": {
@@ -10927,6 +11209,7 @@
                         },
                         "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
                         "payment": "pay_at_hotel",
+                        "rate_access": "public",
                         "rate_name": "Flexible rate, breakfast included",
                         "rate_plan_code": "FLEXBB",
                         "room_id": "5b1e2f3a-0c4d-4e5f-8a9b-1c2d3e4f5a6b",
@@ -12127,10 +12410,10 @@
               "$ref": "#/components/schemas/HotelIdentifier"
             },
             "type": "array",
-            "maxItems": 500,
+            "maxItems": 50000,
             "minItems": 1,
             "title": "Identifiers",
-            "description": "Between 1 and 500 hotels to resolve, each in one identifier form; results come back in the same order."
+            "description": "Between 1 and 50,000 hotels to resolve, each in one identifier form; results come back in the same order. At most 500 of them may be named by `name` or by `engine`, which are looked up one by one."
           }
         },
         "additionalProperties": false,
@@ -12145,6 +12428,9 @@
             "identifiers": [
               {
                 "booking_url": "https://www.booking.com/hotel/it/umilta-36.en-gb.html"
+              },
+              {
+                "booking_hotel_id": "8244638"
               },
               {
                 "website_url": "https://umilta36.com"
@@ -12184,6 +12470,17 @@
             ],
             "description": "What this call cost, or null when it was free."
           },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResolveSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many were matched and how many can be priced (2.13.0)."
+          },
           "results": {
             "items": {
               "$ref": "#/components/schemas/ResolveResult"
@@ -12209,17 +12506,42 @@
                 "hotel_id": "43d0be71-5f3c-4c8e-9a52-1d7e2b6f0a19",
                 "input": 0,
                 "match": "exact",
+                "pricing": {
+                  "cached_direct_rates": true,
+                  "direct_rates_observed_at": "2026-12-20T09:15:00Z",
+                  "engine": "SYNXIS",
+                  "live_rates": true
+                },
+                "status": "resolved"
+              },
+              {
+                "basis": "booking_hotel_id",
+                "hotel_id": "43d0be71-5f3c-4c8e-9a52-1d7e2b6f0a19",
+                "input": 1,
+                "match": "exact",
+                "pricing": {
+                  "cached_direct_rates": true,
+                  "direct_rates_observed_at": "2026-12-20T09:15:00Z",
+                  "engine": "SYNXIS",
+                  "live_rates": true
+                },
                 "status": "resolved"
               },
               {
                 "basis": "trusted_website_identity",
                 "hotel_id": "43d0be71-5f3c-4c8e-9a52-1d7e2b6f0a19",
-                "input": 1,
+                "input": 2,
                 "match": "verified",
+                "pricing": {
+                  "cached_direct_rates": true,
+                  "direct_rates_observed_at": "2026-12-20T09:15:00Z",
+                  "engine": "SYNXIS",
+                  "live_rates": true
+                },
                 "status": "resolved"
               },
               {
-                "input": 2,
+                "input": 3,
                 "reason": "expedia_not_ingested",
                 "status": "unsupported"
               },
@@ -12227,11 +12549,24 @@
                 "basis": "name_city",
                 "confidence": 0.91,
                 "hotel_id": "43d0be71-5f3c-4c8e-9a52-1d7e2b6f0a19",
-                "input": 3,
+                "input": 4,
                 "match": "probable",
+                "pricing": {
+                  "cached_direct_rates": true,
+                  "direct_rates_observed_at": "2026-12-20T09:15:00Z",
+                  "engine": "SYNXIS",
+                  "live_rates": true
+                },
                 "status": "resolved"
               }
-            ]
+            ],
+            "summary": {
+              "cached_direct_rates": 4,
+              "live_rates": 4,
+              "pricing_unknown": 0,
+              "resolved": 4,
+              "total": 5
+            }
           }
         ]
       },
@@ -12289,6 +12624,7 @@
                 "type": "string",
                 "enum": [
                   "booking_slug",
+                  "booking_hotel_id",
                   "trusted_website_identity",
                   "website_host",
                   "expedia_id",
@@ -12302,7 +12638,7 @@
               }
             ],
             "title": "Basis",
-            "description": "What the match rests on, present only when resolved: `booking_slug`, `trusted_website_identity`, `website_host`, `expedia_id`, `name_city`, or `hotel_id` when a uuid was passed through."
+            "description": "What the match rests on, present only when resolved: `booking_slug`, `booking_hotel_id`, `trusted_website_identity`, `website_host`, `expedia_id`, `name_city`, or `hotel_id` when a uuid was passed through."
           },
           "confidence": {
             "anyOf": [
@@ -12338,7 +12674,9 @@
                   "engine_identity_limit",
                   "engine_identity_unavailable",
                   "engine_chain_code_required",
-                  "ambiguous_name"
+                  "ambiguous_name",
+                  "ambiguous_booking_hotel_id",
+                  "unparseable_booking_hotel_id"
                 ]
               },
               {
@@ -12346,7 +12684,7 @@
               }
             ],
             "title": "Reason",
-            "description": "Why the input did not resolve; absent when `resolved`. `not_found`, `ambiguous_website` (the host belongs to several hotels), `unparseable_booking_url`, `unparseable_website_url`, `unparseable_expedia_url` or `invalid_hotel_id` with `unresolved`; `expedia_not_ingested` with `unsupported`; `not_indexed` with `known_unindexed`."
+            "description": "Why the input did not resolve; absent when `resolved`. `not_found`, `ambiguous_website` (the host belongs to several hotels), `ambiguous_booking_hotel_id` (several listed hotels carry the id), `unparseable_booking_url`, `unparseable_booking_hotel_id`, `unparseable_website_url`, `unparseable_expedia_url` or `invalid_hotel_id` with `unresolved`; `expedia_not_ingested` with `unsupported`; `not_indexed` with `known_unindexed`."
           },
           "booking_slug": {
             "anyOf": [
@@ -12359,6 +12697,17 @@
             ],
             "title": "Booking Slug",
             "description": "The listing slug as `{cc}/{slug}` in lower case, for example `it/umilta-36`; present only on `known_unindexed`."
+          },
+          "pricing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HotelPricing"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the hotel can be priced on its own booking engine (2.7.0); present when `resolved`, null otherwise or when it could not be read."
           }
         },
         "type": "object",
@@ -12368,6 +12717,45 @@
         ],
         "title": "ResolveResult",
         "description": "The outcome for one identifier."
+      },
+      "ResolveSummary": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Identifiers in the request."
+          },
+          "resolved": {
+            "type": "integer",
+            "title": "Resolved",
+            "description": "Identifiers matched to a hotel (`status` is `resolved`)."
+          },
+          "live_rates": {
+            "type": "integer",
+            "title": "Live Rates",
+            "description": "Matched, and the hotel's own booking engine can be checked live (`pricing.live_rates`)."
+          },
+          "cached_direct_rates": {
+            "type": "integer",
+            "title": "Cached Direct Rates",
+            "description": "Matched, and a direct price for a future night was observed in the last 7 days (`pricing.cached_direct_rates`)."
+          },
+          "pricing_unknown": {
+            "type": "integer",
+            "title": "Pricing Unknown",
+            "description": "Matched, but `pricing` is null because it could not be read in time, or because the engines that can be checked live were not known at that moment. These are in neither of the two rates counts, so while this is above 0 those counts are minimums."
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "resolved",
+          "live_rates",
+          "cached_direct_rates",
+          "pricing_unknown"
+        ],
+        "title": "ResolveSummary",
+        "description": "Totals over `results[]`, one count per identifier sent: a hotel named twice counts twice."
       },
       "ResolvedAmenity": {
         "properties": {
@@ -13103,6 +13491,18 @@
             ],
             "title": "Hotel Name",
             "description": "Part of the hotel's name to match."
+          },
+          "has_direct_rates": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Has Direct Rates",
+            "description": "True keeps only hotels with `pricing.cached_direct_rates` (a direct price for a future night observed in the last 7 days), a hard filter like `amenities`, applied while candidates are retrieved (2.7.0). Null or false applies no filter."
           }
         },
         "additionalProperties": false,
@@ -13237,6 +13637,17 @@
               }
             ],
             "description": "The cheapest stored price for the stay; null when `rates` is `none` or no stay was given."
+          },
+          "pricing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HotelPricing"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the hotel can be priced on its own booking engine (2.7.0); null when it could not be read."
           },
           "why": {
             "items": {
@@ -13675,7 +14086,7 @@
             "status": "completed",
             "total_estimate": 143,
             "versions": {
-              "contract": "2.5",
+              "contract": "2.13",
               "ranking": "r2026.10"
             },
             "warnings": [
@@ -14369,8 +14780,8 @@
           "contract": {
             "type": "string",
             "title": "Contract",
-            "description": "API contract version, `2.5`.",
-            "default": "2.5"
+            "description": "API contract version, `2.13`.",
+            "default": "2.13"
           },
           "ranking": {
             "anyOf": [
@@ -14942,7 +15353,7 @@
             "created_at": "2026-10-07T09:30:00Z",
             "data": {
               "billing": {
-                "amount": "0.04",
+                "amount": "0.02",
                 "currency": "USD",
                 "sku": "rates.direct.live",
                 "units": 1
@@ -15023,6 +15434,7 @@
                             },
                             "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
                             "payment": "pay_at_hotel",
+                            "rate_access": "public",
                             "rate_name": "Flexible rate, breakfast included",
                             "rate_plan_code": "FLEXBB",
                             "room_id": "5b1e2f3a-0c4d-4e5f-8a9b-1c2d3e4f5a6b",
@@ -15126,7 +15538,7 @@
     },
     {
       "name": "Rates",
-      "description": "Direct prices from the hotel's own booking engine, cached or read live. Cached prices cover 2 adults in 1 room with no children; any other party is read live (freshness=live / rates=refresh) and answers unknown from the cache."
+      "description": "Direct prices from the hotel's own booking engine, cached or read live. Cached prices cover 2 adults in 1 room with no children; any other party is read live (freshness=live / rates=refresh) and answers unknown from the cache. How often cached prices change. Stored direct prices are refreshed by one harvest per booking engine per day. Each hotel's refresh can land at any time within a window of up to 20 hours. The harvest prices one-night stays for 2 adults in 1 room. Check-in nights in the next 3 to 14 days (depending on the engine) are refreshed on each daily run. Later nights, up to 90 days out, are refreshed once every 7 or 14 days. Those far nights therefore read `stale`, or `unknown` once older than 168 hours. Each call reads the latest stored price. Polling more than every few hours returns the same `observed_at` most of the time, and each poll is billed. To skip unchanged hotels, keep the last `observed_at` per hotel × stay. For a fresher price on a given stay, use `freshness: live`."
     },
     {
       "name": "Rooms",

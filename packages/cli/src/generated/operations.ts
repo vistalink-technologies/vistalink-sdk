@@ -20,7 +20,7 @@ export interface Operation {
   scope: string | null;
   public: boolean;
 }
-export const SPEC_VERSION = "2.5.0";
+export const SPEC_VERSION = "2.13.1";
 export const OPERATIONS: Operation[] = [
   {
     "key": "POST /v2/hotels/resolve",
@@ -35,7 +35,7 @@ export const OPERATIONS: Operation[] = [
         "name": "identifiers",
         "kind": "list_or_json",
         "required": true,
-        "description": "Between 1 and 500 hotels to resolve, each in one identifier form; results come back in the same order."
+        "description": "Between 1 and 50,000 hotels to resolve, each in one identifier form; results come back in the same order. At most 500 of"
       }
     ],
     "idempotent": false,
