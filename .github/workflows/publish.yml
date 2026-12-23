@@ -53,7 +53,7 @@ jobs:
   npm:
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: read
       id-token: write # npm provenance + trusted publishing
@@ -105,6 +105,41 @@ jobs:
           for t in $tarballs; do
             npm publish "$RUNNER_TEMP/pack/$t" --provenance --access public --tag "$TAG"
           done
+      - name: Wait for npm propagation and smoke-test the published CLI
+        env:
+          V: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          found=false
+          for attempt in $(seq 1 19); do
+            smoke="$RUNNER_TEMP/cli-smoke-${attempt}"
+            mkdir -p "$smoke"
+            if npm install --prefix "$smoke" --cache "$smoke/npm-cache" --ignore-scripts --no-audit --no-fund --prefer-online --fetch-retries=1 "@vistalink/api@${V}" "@vistalink/cli@${V}" --registry=https://registry.npmjs.org > "$smoke/install.log" 2>&1; then
+              found=true
+              break
+            fi
+            tail -n 12 "$smoke/install.log"
+            echo "Published SDK tarballs are not installable yet (poll ${attempt}/19)"
+            if [ "$attempt" = 19 ]; then break; fi
+            sleep 30
+          done
+          [ "$found" = true ] || { echo "Published SDK tarballs were not installable after registry propagation wait"; exit 1; }
+
+          node --version
+          node -e 'if (Number(process.versions.node.split(".")[0]) < 22) process.exit(1)'
+          cli="$smoke/node_modules/.bin/vistalink"
+          "$cli" studio --help > "$smoke/help.txt"
+          grep -Fq 'Usage: vistalink studio' "$smoke/help.txt"
+          if grep -Fq 'node scripts/studio.mjs' "$smoke/help.txt"; then echo "standalone Studio invocation leaked into help"; exit 1; fi
+
+          "$cli" --json studio > "$smoke/discovery.json"
+          node -e 'const d=require(process.argv[1]); if (!d.studio_cli.includes("bundled with @vistalink/cli") || !d.keys.remote.includes("vistalink studio keys list")) process.exit(1)' "$smoke/discovery.json"
+          "$cli" studio --json --help > "$smoke/help-after.json"
+          "$cli" --json studio --help > "$smoke/help-before.json"
+          node -e 'for (const path of process.argv.slice(1)) { const h=require(path); if(h.name!=="studio" || h.node!==">=22") process.exit(1); }' "$smoke/help-after.json" "$smoke/help-before.json"
+
+          studio="$smoke/node_modules/@vistalink/cli/dist/studio.mjs"
+          if grep -Eiq 'vistalink-studio-review-[[:alnum:]-]+\.run\.app' "$studio"; then echo "review host leaked into published Studio bundle"; exit 1; fi
 
   pypi:
     needs: verify

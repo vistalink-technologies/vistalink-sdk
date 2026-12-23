@@ -3,14 +3,22 @@
 > 0.0.x reserves the name; the first working release is 2.0.0, tracking API v2.
 
 `vistalink` is the command line for the VistaLink hotel API v2. It is built on
-`@vistalink/api` (bundled into the binary) and `commander`, and runs on
-Node 20+.
+`@vistalink/api` (bundled into the binary) and `commander`, and the API commands
+run on Node 20+.
 
-Run `vistalink studio` for the Node 22 check and links to the separate VistaLink
-Studio CLI. The API CLI makes calls from this machine; Studio signs you in across
-your VistaLink workspaces. `vistalink keys list` lists local profiles, while
-`node studio.mjs keys list` shows keys in the signed-in remote workspace. See the
-[Studio setup and pairing guide](https://vistalink.com/developers/agents/studio),
+`vistalink studio` prints setup links and the Node version check. The Studio CLI
+is bundled in this package, and `vistalink studio <args>` runs it directly on
+Node 22+. Use `vistalink studio login` to pair through your signed-in browser,
+then run `vistalink studio --help` to see workspace, team, billing, usage, logs,
+jobs, and key commands. `vistalink keys list` lists API CLI profiles stored on
+this machine, while `vistalink studio keys list` shows keys in the signed-in
+remote workspace. For example, `vistalink --json studio keys list` and
+`vistalink studio keys list --json` both emit machine-readable JSON.
+
+The API CLI's `--profile` and `--base-url` options do not apply to Studio.
+Studio stores sessions under `~/.config/vistalink/studio` by default, with
+`VISTALINK_STUDIO_HOME` to change the location. Use `--origin URL` for a Studio
+site origin. See the [Studio setup and pairing guide](https://vistalink.com/developers/agents/studio),
 [workspace CLI pairing](https://vistalink.com/developers/dashboard?tab=overview#workspace-cli),
 or [free onboarding](https://vistalink.com/developers/onboarding?tier=free).
 
@@ -126,3 +134,16 @@ pnpm build          # dist/cli.js (bin) + dist/index.js
 node scripts/docs-samples.mjs <vistalink.com>/content/openapi.v2.json "<label>" test/fixtures/docs-cli-samples.json
 node scripts/docs-samples.mjs ../../spec/openapi.v2.json "<label>" test/fixtures/spec-cli-samples.json
 ```
+
+The source for the bundled Studio CLI is copied from the website repository's
+`scripts/studio.mjs`. To refresh or verify the vendor, pass a website checkout
+or the script path:
+
+```bash
+pnpm --filter @vistalink/cli studio:sync -- /path/to/vistalink.com
+pnpm --filter @vistalink/cli studio:check -- /path/to/vistalink.com
+```
+
+The build copies the vendor to `dist/studio.mjs` and rewrites its help and usage
+references to the `vistalink studio` entry point. The website source remains
+unchanged.

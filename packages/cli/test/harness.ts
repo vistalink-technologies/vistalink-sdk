@@ -12,8 +12,9 @@ export interface Sent {
   body: any;
 }
 
-export function harness(replies: Reply[] | ((req: Sent) => Reply) = [], opts: { env?: Record<string, string>; files?: Record<string, string>; secret?: string; withKey?: boolean; nodeVersion?: string } = {}) {
+export function harness(replies: Reply[] | ((req: Sent) => Reply) = [], opts: { env?: Record<string, string>; files?: Record<string, string>; secret?: string; withKey?: boolean; nodeVersion?: string; runStudio?: (args: string[]) => Promise<number> } = {}) {
   const sent: Sent[] = [];
+  const studioCalls: string[][] = [];
   let out = "";
   let err = "";
   const written: Record<string, string> = {};
@@ -57,6 +58,10 @@ export function harness(replies: Reply[] | ((req: Sent) => Reply) = [], opts: { 
     },
     readSecret: async () => opts.secret ?? "",
     nodeVersion: opts.nodeVersion ?? "v22.0.0",
+    runStudio: async (args) => {
+      studioCalls.push([...args]);
+      return opts.runStudio ? opts.runStudio(args) : 0;
+    },
     sleep: async () => {},
     fetch: async (req) => {
       const text = req.body ? await req.text() : "";
@@ -71,6 +76,7 @@ export function harness(replies: Reply[] | ((req: Sent) => Reply) = [], opts: { 
     dir,
     store,
     sent,
+    studioCalls,
     written,
     get out() {
       return out;

@@ -295,10 +295,10 @@ describe("commands → requests", () => {
   it("studio explains both CLIs, Node 22, pairing and local versus remote keys", async () => {
     const h = harness([], { withKey: false, nodeVersion: "v20.19.0" });
     expect(await h.run(["studio"])).toBe(0);
-    expect(h.out).toContain("VistaLink Studio CLI");
+    expect(h.out).toContain("One install provides the VistaLink API CLI and VistaLink Studio");
     expect(h.out).toContain("Studio requires Node.js 22 or newer");
     expect(h.out).toContain("vistalink keys list");
-    expect(h.out).toContain("node studio.mjs keys list");
+    expect(h.out).toContain("vistalink studio keys list");
     expect(h.out).toContain("https://vistalink.com/developers/agents/studio");
     expect(h.out).toContain("https://vistalink.com/developers/dashboard?tab=overview#workspace-cli");
     expect(h.out).toContain("https://vistalink.com/developers/onboarding?tier=free");
@@ -308,7 +308,50 @@ describe("commands → requests", () => {
     const result = JSON.parse(j.out);
     expect(result.node).toEqual({ version: "v22.1.0", required: ">=22 for Studio", ok: true });
     expect(result.keys.local).toContain("vistalink keys list");
-    expect(result.keys.remote).toContain("node studio.mjs keys list");
+    expect(result.keys.remote).toContain("vistalink studio keys list");
+  });
+
+  it("bundles Studio commands and accepts JSON before or after the Studio command", async () => {
+    const h = harness([], { runStudio: async () => 7 });
+    expect(await h.run(["--json", "studio", "keys", "list"])).toBe(7);
+    expect(h.studioCalls[0]).toEqual(["keys", "list", "--json"]);
+    expect(await h.run(["studio", "--json", "keys", "list"])).toBe(7);
+    expect(h.studioCalls[1]).toEqual(["--json", "keys", "list"]);
+    expect(await h.run(["studio", "keys", "list", "--json"])).toBe(7);
+    expect(h.studioCalls[2]).toEqual(["keys", "list", "--json"]);
+    expect(await h.run(["studio", "--help"])).toBe(7);
+    expect(h.studioCalls[3]).toEqual(["--help"]);
+  });
+
+  it("requires Node 22 only for embedded Studio commands", async () => {
+    const bare = harness([], { withKey: false, nodeVersion: "v20.19.0" });
+    expect(await bare.run(["studio"])).toBe(0);
+    expect(bare.out).toContain("Studio requires Node.js 22 or newer");
+
+    const command = harness([], { nodeVersion: "v20.19.0" });
+    expect(await command.run(["studio", "keys", "list"])).toBe(2);
+    expect(command.err).toContain("requires Node.js 22 or newer");
+    expect(command.studioCalls).toHaveLength(0);
+
+    const json = harness([], { nodeVersion: "v20.19.0" });
+    expect(await json.run(["--json", "studio", "keys", "list"])).toBe(2);
+    expect(JSON.parse(json.err).error).toMatchObject({ code: "studio_node_version" });
+    expect(json.out).toBe("");
+  });
+
+  it("rejects API-only options on Studio commands with the matching Studio settings", async () => {
+    for (const argv of [
+      ["--profile", "local", "studio", "keys", "list"],
+      ["--base-url", "https://api.example.test", "studio", "keys", "list"],
+      ["studio", "--profile", "local", "keys", "list"],
+      ["studio", "--base-url", "https://api.example.test", "keys", "list"],
+    ]) {
+      const h = harness();
+      expect(await h.run(argv)).toBe(2);
+      expect(h.err).toContain("VISTALINK_STUDIO_HOME");
+      expect(h.err).toContain("--origin URL");
+      expect(h.studioCalls).toHaveLength(0);
+    }
   });
 
   it("generated help descriptions retain the full normalized text", () => {

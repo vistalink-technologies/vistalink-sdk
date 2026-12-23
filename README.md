@@ -142,7 +142,11 @@ uncommitted generated code. Then:
   npmjs.com for each one (package settings → Trusted publisher → GitHub Actions:
   repo plus `publish.yml`), and then no `NPM_TOKEN` is needed. Until then the
   job falls back to the `NPM_TOKEN` secret. The CLI bundles the SDK at build
-  time, so its only runtime dependency is `commander`.
+  time, so its only runtime dependency is `commander`. The package also vendors
+  the Studio CLI source and ships it beside `dist/cli.js`. The command
+  `vistalink studio <args>` runs it locally on Node 22+ without a download.
+  After publishing, CI retries a clean install of the npm packages during
+  registry propagation, then checks the published Studio help and JSON modes.
 - **PyPI**, with **trusted publishing**: on pypi.org add a publisher for
   project `vistalink` (owner/repo, workflow `publish.yml`, environment `pypi`).
   The job builds sdist + wheel, runs `twine check --strict`, and uploads with
