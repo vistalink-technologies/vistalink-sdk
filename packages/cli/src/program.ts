@@ -46,6 +46,8 @@ export interface Deps {
   readSecret: (prompt: string) => Promise<string>;
   /** Node version supplied by the executable for `vistalink studio`. */
   nodeVersion?: string;
+  /** Run the bundled Studio CLI with its original argument vector. */
+  runStudio?: (args: string[]) => Promise<number>;
   fetch?: (input: Request) => Promise<Response>;
   sleep?: Sleep;
 }
@@ -525,11 +527,11 @@ export function buildProgram(deps: Deps): Command {
     const nodeOk = major >= 22;
     const info = {
       api_cli: "@vistalink/cli: makes VistaLink API calls from this machine",
-      studio_cli: "VistaLink Studio CLI: signs you in across your VistaLink workspaces",
+      studio_cli: "VistaLink Studio CLI, bundled with @vistalink/cli: signs you in across your VistaLink workspaces",
       node: { version: nodeVersion, required: ">=22 for Studio", ok: nodeOk },
       keys: {
         local: "`vistalink keys list` lists local profiles and indicates whether VISTALINK_API_KEY is set.",
-        remote: "`node studio.mjs keys list` shows keys in the signed-in remote workspace.",
+        remote: "`vistalink studio keys list` shows keys in the signed-in remote workspace.",
       },
       links: { studio_guide: STUDIO_GUIDE_URL, workspace_pairing: STUDIO_PAIRING_URL, free_signup: FREE_ONBOARDING_URL },
     };
@@ -538,10 +540,11 @@ export function buildProgram(deps: Deps): Command {
       return;
     }
     deps.stdout([
-      "VistaLink has two CLI tools:",
-      "  @vistalink/cli is this API CLI. It calls the VistaLink API from your machine.",
-      "  VistaLink Studio CLI signs you in across your VistaLink workspaces.",
+      "One install provides the VistaLink API CLI and VistaLink Studio:",
+      "  API commands call the VistaLink hotel API from your machine.",
+      "  `vistalink studio <args>` signs you in across your VistaLink workspaces.",
       `Node.js ${nodeVersion}: ${nodeOk ? "ready for Studio (22+)" : "Studio requires Node.js 22 or newer"}`,
+      "Run `vistalink studio login` to pair this CLI with the signed-in browser, then `vistalink studio --help` for commands.",
       "",
       "Start with a free developer account:",
       `  ${FREE_ONBOARDING_URL}`,
@@ -552,7 +555,7 @@ export function buildProgram(deps: Deps): Command {
       "",
       "Keys are separate:",
       "  `vistalink keys list` lists local profiles and indicates whether VISTALINK_API_KEY is set.",
-      "  `node studio.mjs keys list` shows keys in the signed-in remote workspace.",
+      "  `vistalink studio keys list` shows keys in the signed-in remote workspace.",
     ].join("\n") + "\n");
   });
 
@@ -657,6 +660,22 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
     captureCommanderErrors(program);
   }
   try {
+    const studioInvocation = findStudioInvocation(argv);
+    if (studioInvocation && studioInvocation.args.some((arg) => arg !== "--json")) {
+      const hasApiOnlyOptions = studioInvocation.apiOptions.length > 0 || studioInvocation.args.some((arg) =>
+        arg === "--profile" || arg === "--base-url" || arg.startsWith("--profile=") || arg.startsWith("--base-url="));
+      if (hasApiOnlyOptions) {
+        throw new CliError("--profile and --base-url apply to the API CLI, not Studio. Use VISTALINK_STUDIO_HOME for Studio session storage and --origin URL for the Studio site origin.", EXIT.usage, "studio_option_scope");
+      }
+      const major = Number(/^v?(\d+)/.exec(deps.nodeVersion ?? "")?.[1] ?? 0);
+      if (major < 22) {
+        throw new CliError(`VistaLink Studio requires Node.js 22 or newer (found ${deps.nodeVersion ?? "unknown"}).`, EXIT.usage, "studio_node_version");
+      }
+      if (!deps.runStudio) throw new CliError("The bundled VistaLink Studio CLI is unavailable in this runtime.", EXIT.unexpected, "studio_unavailable");
+      const studioArgs = [...studioInvocation.args];
+      if (studioInvocation.json && !studioArgs.includes("--json")) studioArgs.push("--json");
+      return await deps.runStudio(studioArgs);
+    }
     await program.parseAsync(argv, { from: "user" });
     return EXIT.ok;
   } catch (err) {
@@ -684,5 +703,31 @@ export async function run(argv: string[], deps: Deps): Promise<number> {
     }
     return exitCodeFor(err);
   }
+}
+
+/** Locate the top-level `studio` command before Commander can parse Studio's options. */
+function findStudioInvocation(argv: string[]): { args: string[]; json: boolean; apiOptions: string[] } | undefined {
+  let index = 0;
+  let json = false;
+  const apiOptions: string[] = [];
+  while (index < argv.length) {
+    const arg = argv[index];
+    if (arg === "--json") {
+      json = true;
+      index += 1;
+    } else if (arg === "--profile" || arg === "--base-url") {
+      if (argv[index + 1] === undefined) return undefined;
+      apiOptions.push(arg);
+      index += 2;
+    } else if (arg.startsWith("--profile=") || arg.startsWith("--base-url=")) {
+      apiOptions.push(arg.slice(0, arg.indexOf("=")));
+      index += 1;
+    } else if (arg === "studio") {
+      return { args: argv.slice(index + 1), json, apiOptions };
+    } else {
+      return undefined;
+    }
+  }
+  return undefined;
 }
 

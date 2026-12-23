@@ -1,6 +1,6 @@
 {
   "name": "@vistalink/cli",
-  "version": "2.13.2",
+  "version": "2.13.3",
   "description": "vistalink: command line for the VistaLink hotel API v2",
   "homepage": "https://vistalink.com/developers",
   "repository": {
@@ -29,13 +29,16 @@
   },
   "files": [
     "dist/**/*.js",
+    "dist/**/*.mjs",
     "dist/**/*.d.ts",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
     "generate": "node scripts/gen-operations.mjs",
-    "build": "tsup",
+    "build": "tsup && node scripts/build-studio.mjs",
+    "studio:sync": "node scripts/sync-studio.mjs --sync",
+    "studio:check": "node scripts/sync-studio.mjs --check",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "pnpm --filter @vistalink/api run build && pnpm run typecheck && pnpm run build && pnpm run test"

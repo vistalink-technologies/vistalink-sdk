@@ -4,6 +4,12 @@ import { CredentialStore } from "./credentials.js";
 import { run } from "./program.js";
 import { writeNdjsonStream } from "./stream-output.js";
 
+async function runBundledStudio(args: string[]): Promise<number> {
+  const moduleUrl = new URL("./studio.mjs", import.meta.url).href;
+  const studio = await import(moduleUrl) as { run: (argv: string[]) => Promise<number> };
+  return studio.run(args);
+}
+
 function readStdin(): string {
   return readFileSync(0, "utf8");
 }
@@ -54,6 +60,7 @@ const code = await run(process.argv.slice(2), {
   env: process.env,
   store: CredentialStore.default(process.env),
   nodeVersion: process.version,
+  runStudio: runBundledStudio,
   readFile: (path) => (path === "-" ? readStdin() : readFileSync(path, "utf8")),
   writeFile: (path, data) => writeFileSync(path, data),
   writeStream: (path, body) => writeNdjsonStream(body, path),

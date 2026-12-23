@@ -1,0 +1,8 @@
+{
+  "sourceRepository": "https://github.com/vistalink-technologies/vistalink.com.git",
+  "sourceFile": "scripts/studio.mjs",
+  "sourceCommit": "7fe2e2551d9e37cacace42190e0dd72e662488dc",
+  "sourceDirty": false,
+  "sourceSha256": "12480b12b1f9cd2127f72989444c0bade5cfecc6d3e8fa856883ecbf2b29acc6",
+  "vendorSha256": "be8d57d768e86b81930946ce86a9cb1b0a39f74e7c5b10927c55dc77d96b6e2c"
+}
