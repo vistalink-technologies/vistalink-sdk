@@ -53,6 +53,7 @@ const code = await run(process.argv.slice(2), {
   stderr: (s) => process.stderr.write(s),
   env: process.env,
   store: CredentialStore.default(process.env),
+  nodeVersion: process.version,
   readFile: (path) => (path === "-" ? readStdin() : readFileSync(path, "utf8")),
   writeFile: (path, data) => writeFileSync(path, data),
   writeStream: (path, body) => writeNdjsonStream(body, path),

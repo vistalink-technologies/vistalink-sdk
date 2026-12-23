@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hotelRef, hotelsFromFile, parseValue } from "../src/flags.js";
+import { OPERATIONS } from "../src/generated/operations.js";
 import { JOB, harness } from "./harness.js";
 
 const H1 = "43d0be71-5f3c-4c8e-9a52-1d7e2b6f0a19";
@@ -267,5 +268,44 @@ describe("commands → requests", () => {
     expect(await h.run(["frobnicate"])).toBe(2);
     expect(await h.run(["--help"])).toBe(0);
     expect(h.sent).toHaveLength(0);
+  });
+
+  it.each([
+    [["frobnicate", "--json"]],
+    [["search", "run", "--nope", "--json"]],
+    [["jobs", "get", "--json"]],
+    [["search", "run", "--json", "--city"]],
+  ])("--json turns Commander parse errors into one JSON error: %j", async (argv) => {
+    const h = harness();
+    expect(await h.run(argv)).toBe(2);
+    const parsed = JSON.parse(h.err);
+    expect(parsed.error).toMatchObject({ code: "usage" });
+    expect(parsed.error.message).toBeTruthy();
+    expect(h.out).toBe("");
+    expect(h.sent).toHaveLength(0);
+  });
+
+  it("studio explains both CLIs, Node 22, pairing and local versus remote keys", async () => {
+    const h = harness([], { withKey: false, nodeVersion: "v20.19.0" });
+    expect(await h.run(["studio"])).toBe(0);
+    expect(h.out).toContain("VistaLink Studio CLI");
+    expect(h.out).toContain("Studio requires Node.js 22 or newer");
+    expect(h.out).toContain("vistalink keys list");
+    expect(h.out).toContain("node studio.mjs keys list");
+    expect(h.out).toContain("https://vistalink.com/developers/agents/studio");
+    expect(h.out).toContain("https://vistalink.com/developers/dashboard?tab=overview#workspace-cli");
+    expect(h.out).toContain("https://vistalink.com/developers/onboarding?tier=free");
+
+    const j = harness([], { withKey: false, nodeVersion: "v22.1.0" });
+    expect(await j.run(["studio", "--json"])).toBe(0);
+    const result = JSON.parse(j.out);
+    expect(result.node).toEqual({ version: "v22.1.0", required: ">=22 for Studio", ok: true });
+    expect(result.keys.local).toContain("vistalink keys list");
+    expect(result.keys.remote).toContain("node studio.mjs keys list");
+  });
+
+  it("generated help descriptions retain the full normalized text", () => {
+    const field = OPERATIONS.find((o) => o.key === "POST /v2/rooms/reconcile")!.body!.find((f) => f.name === "min_confidence")!;
+    expect(field.description).toBe("Lowest match confidence, above 0 and at most 1, for two listings to be grouped as one room; weaker pairs stay in `unmatched`.");
   });
 });

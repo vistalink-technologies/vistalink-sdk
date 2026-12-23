@@ -35,7 +35,7 @@ export const OPERATIONS: Operation[] = [
         "name": "identifiers",
         "kind": "list_or_json",
         "required": true,
-        "description": "Between 1 and 50,000 hotels to resolve, each in one identifier form; results come back in the same order. At most 500 of"
+        "description": "Between 1 and 50,000 hotels to resolve, each in one identifier form; results come back in the same order. At most 500 of them may be named by `name` or by `engine`, which are looked up one by one."
       }
     ],
     "idempotent": false,
@@ -135,7 +135,7 @@ export const OPERATIONS: Operation[] = [
         "name": "query",
         "kind": "string",
         "required": false,
-        "description": "What the traveller asked for in their own words; dates, budget, place and amenities are read from it, and it makes the s"
+        "description": "What the traveller asked for in their own words; dates, budget, place and amenities are read from it, and it makes the search bill as loose."
       },
       {
         "name": "filters",
@@ -153,25 +153,25 @@ export const OPERATIONS: Operation[] = [
         "name": "ranking",
         "kind": "string",
         "required": false,
-        "description": "`semantic` ranks by fit to the query and preferences using reviews and images and fills `why[]`; `filters` ranks matches"
+        "description": "`semantic` ranks by fit to the query and preferences using reviews and images and fills `why[]`; `filters` ranks matches by review score. Defaults to `semantic` when `query` is set, else `filters`."
       },
       {
         "name": "limit",
         "kind": "integer",
         "required": false,
-        "description": "Hotels per page, 1 to 50; each result beyond 10 bills `search.extra_results`, and at most 50 results can be paged in tot"
+        "description": "Hotels per page, 1 to 50; each result beyond 10 bills `search.extra_results`, and at most 50 results can be paged in total."
       },
       {
         "name": "cursor",
         "kind": "string",
         "required": false,
-        "description": "The `next_cursor` of an earlier response, valid for 30 minutes; the page is served free from that search and other field"
+        "description": "The `next_cursor` of an earlier response, valid for 30 minutes; the page is served free from that search and other fields are ignored."
       },
       {
         "name": "rates",
         "kind": "string",
         "required": false,
-        "description": "`cached` adds the latest stored rate to each card and needs `filters.stay`; `none` skips rates. Defaults to `cached` whe"
+        "description": "`cached` adds the latest stored rate to each card and needs `filters.stay`; `none` skips rates. Defaults to `cached` when a stay is set, else `none`. Search never fetches live prices."
       },
       {
         "name": "images",
@@ -183,13 +183,13 @@ export const OPERATIONS: Operation[] = [
         "name": "currency",
         "kind": "string",
         "required": false,
-        "description": "ISO 4217 currency assumed for a budget written in `query` without one; card prices stay in the currency they were observ"
+        "description": "ISO 4217 currency assumed for a budget written in `query` without one; card prices stay in the currency they were observed in."
       },
       {
         "name": "locale",
         "kind": "string",
         "required": false,
-        "description": "Language tag of the caller; it does not change the search response and only selects the language of the hotel detail pre"
+        "description": "Language tag of the caller; it does not change the search response and only selects the language of the hotel detail prepared for a follow-up `GET /v2/hotels/{hotel_id}`."
       },
       {
         "name": "clarification",
@@ -207,7 +207,7 @@ export const OPERATIONS: Operation[] = [
         "name": "answers",
         "kind": "list_or_json",
         "required": false,
-        "description": "With `search_id`: the chosen option for the pending clarification; the original search then runs and is billed at its or"
+        "description": "With `search_id`: the chosen option for the pending clarification; the original search then runs and is billed at its original price."
       }
     ],
     "idempotent": false,
@@ -229,7 +229,7 @@ export const OPERATIONS: Operation[] = [
         "name": "hotels",
         "kind": "list_or_json",
         "required": true,
-        "description": "Up to 100 hotels, each a `hotel_id`, an inline identifier resolved as `POST /v2/hotels/resolve` would, or a listing or w"
+        "description": "Up to 100 hotels, each a `hotel_id`, an inline identifier resolved as `POST /v2/hotels/resolve` would, or a listing or website URL as a string (the scheme is optional); a hotel listed twice is billed once."
       },
       {
         "name": "stay",
@@ -247,7 +247,7 @@ export const OPERATIONS: Operation[] = [
         "name": "freshness",
         "kind": "string",
         "required": false,
-        "description": "`cached` answers now from stored prices; `live` reads the booking engines and answers 202 with a job (Build plan or high"
+        "description": "`cached` answers now from stored prices; `live` reads the booking engines and answers 202 with a job (Build plan or higher). Stored direct prices exist for one party only: 2 adults in 1 room, no children. Any other party reads `unknown` on `cached` unless a live read priced it recently, so use `live` for it. Stored prices are refreshed at most once a day; see `observed_at`."
       },
       {
         "name": "max_age_hours",
@@ -281,7 +281,7 @@ export const OPERATIONS: Operation[] = [
         "name": "hotels",
         "kind": "list_or_json",
         "required": true,
-        "description": "Up to 10,000 hotels, each a `hotel_id`, an inline identifier, or a listing or website URL as a string (the scheme is opt"
+        "description": "Up to 10,000 hotels, each a `hotel_id`, an inline identifier, or a listing or website URL as a string (the scheme is optional)."
       },
       {
         "name": "stays",
@@ -351,7 +351,7 @@ export const OPERATIONS: Operation[] = [
         "name": "min_confidence",
         "kind": "number",
         "required": false,
-        "description": "Lowest match confidence, above 0 and at most 1, for two listings to be grouped as one room; weaker pairs stay in `unmatc"
+        "description": "Lowest match confidence, above 0 and at most 1, for two listings to be grouped as one room; weaker pairs stay in `unmatched`."
       }
     ],
     "idempotent": true,
@@ -397,7 +397,7 @@ export const OPERATIONS: Operation[] = [
         "name": "payment",
         "kind": "json",
         "required": true,
-        "description": "How the guest pays. The guest always pays the property directly; VistaLink never holds"
+        "description": "How the guest pays. The guest always pays the property directly; VistaLink never holds the funds."
       },
       {
         "name": "payment_method",
@@ -421,7 +421,7 @@ export const OPERATIONS: Operation[] = [
         "name": "webhook_url",
         "kind": "string",
         "required": false,
-        "description": "An https URL stored with the booking; `booking.updated` events are delivered only to webhooks created with `POST /v2/web"
+        "description": "An https URL stored with the booking; `booking.updated` events are delivered only to webhooks created with `POST /v2/webhooks`, not here."
       }
     ],
     "idempotent": true,
@@ -445,7 +445,7 @@ export const OPERATIONS: Operation[] = [
         "name": "credential_id",
         "kind": "string",
         "required": false,
-        "description": "The `cred_` id to charge; omit it when it was sent as `payment_method.credential_id` at create. Must be active, unexpire"
+        "description": "The `cred_` id to charge; omit it when it was sent as `payment_method.credential_id` at create. Must be active, unexpired, yours and not bound to another booking."
       }
     ],
     "idempotent": true,
@@ -467,7 +467,7 @@ export const OPERATIONS: Operation[] = [
         "name": "bt_token_id",
         "kind": "string",
         "required": true,
-        "description": "The id of a Basis Theory `card` token you created with VistaLink's public key (type `card`, `expires_at` at most 60 minu"
+        "description": "The id of a Basis Theory `card` token you created with VistaLink's public key (type `card`, `expires_at` at most 60 minutes ahead, a fresh token per booking). The card number never reaches VistaLink. Test keys accept only `tok_test_confirmed`, `tok_test_requires_action`, `tok_test_card_declined`, `tok_test_unknown` and `tok_test_price_changed`."
       }
     ],
     "idempotent": true,
@@ -541,13 +541,13 @@ export const OPERATIONS: Operation[] = [
         "name": "price_to_beat",
         "kind": "string_or_json",
         "required": false,
-        "description": "`auto` (the default) quotes the best public price we know for the stay as the price to beat, when there is one; `{total,"
+        "description": "`auto` (the default) quotes the best public price we know for the stay as the price to beat, when there is one; `{total, currency}` uses your own price instead."
       },
       {
         "name": "deadline_hours",
         "kind": "integer",
         "required": false,
-        "description": "Hours the hotel has to reply, 1 to 168; default 48. A quote with no priced reply by then closes as `no_response` and cos"
+        "description": "Hours the hotel has to reply, 1 to 168; default 48. A quote with no priced reply by then closes as `no_response` and costs nothing."
       },
       {
         "name": "locale",
@@ -559,13 +559,13 @@ export const OPERATIONS: Operation[] = [
         "name": "channels",
         "kind": "string",
         "required": false,
-        "description": "How the hotel is asked. `auto` (the default) emails it first and, when it has not answered 12 hours after the email went"
+        "description": "How the hotel is asked. `auto` (the default) emails it first and, when it has not answered 12 hours after the email went out, calls it at the next opening-hours window (09:00 to 20:00 hotel time); `email` only emails; `phone` only calls. Calls are made by VistaLink's voice agent, VistaLink-branded and without naming the guest. Where calling is not available yet, `auto` runs email-only and `phone` answers 403 `not_yet_available`."
       },
       {
         "name": "sandbox_outcome",
         "kind": "string",
         "required": false,
-        "description": "Test keys only: how the simulated hotel answers, `offer` (the default), `declined` or `no_response` by email, or `call_o"
+        "description": "Test keys only: how the simulated hotel answers, `offer` (the default), `declined` or `no_response` by email, or `call_offer`, `call_unanswered` or `call_declined` on a simulated phone call (needs `channels` `auto` or `phone`). Rejected with 400 on a live key."
       }
     ],
     "idempotent": true,
@@ -760,7 +760,7 @@ export const OPERATIONS: Operation[] = [
         "name": "events",
         "kind": "list",
         "required": true,
-        "description": "Events to deliver, each needing its family's scope on the key: `booking.updated` (booking), `rates.completed` and `rates"
+        "description": "Events to deliver, each needing its family's scope on the key: `booking.updated` (booking), `rates.completed` and `rates.batch.completed` (rates), `rooms.reconcile.completed` (reconcile), `quote.updated` (quotes)."
       },
       {
         "name": "secret",
@@ -863,7 +863,7 @@ export const OPERATIONS: Operation[] = [
         "name": "context",
         "kind": "json",
         "required": false,
-        "description": "Structured context passed to the assistant, for example a stay as `check_in`, `check_out`, `rooms` and `adults`; with a "
+        "description": "Structured context passed to the assistant, for example a stay as `check_in`, `check_out`, `rooms` and `adults`; with a stay, hotel cards carry cached rates."
       },
       {
         "name": "clarification_id",

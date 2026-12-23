@@ -17,6 +17,10 @@ const deref = (node) => {
   return n ?? {};
 };
 
+function helpDescription(value) {
+  return String(value ?? "").replace(/\s+/g, " ").trim();
+}
+
 /** scalar | number | integer | boolean | list | string_or_json | json */
 function kindOf(schema) {
   let s = deref(schema);
@@ -64,7 +68,7 @@ for (const [path, item] of Object.entries(spec.paths)) {
             name,
             kind: kindOf(s),
             required: required.has(name),
-            description: (deref(s).description ?? s.description ?? "").split("\n")[0].slice(0, 120),
+            description: helpDescription(deref(s).description ?? s.description ?? ""),
           }))
         : null,
       idempotent: !!idem,
