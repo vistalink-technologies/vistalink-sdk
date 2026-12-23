@@ -8,6 +8,9 @@ import { json, table } from "./output.js";
 import { DELIVERY_HEADERS, RENDERERS, deliveryRow, renderJob } from "./render.js";
 
 export const DASHBOARD_URL = "https://vistalink.com/developers/dashboard";
+const STUDIO_GUIDE_URL = "https://vistalink.com/developers/agents/studio";
+const STUDIO_PAIRING_URL = "https://vistalink.com/developers/dashboard?tab=overview#workspace-cli";
+const FREE_ONBOARDING_URL = "https://vistalink.com/developers/onboarding?tier=free";
 
 /**
  * A pasted key, cleaned of what terminals and copy buttons add: bracketed-paste markers
@@ -41,6 +44,8 @@ export interface Deps {
   writeStream?: (out: string | undefined, body: ReadableStream<Uint8Array>) => Promise<number>;
   /** Prompt for the API key without echo (or read it from piped stdin). */
   readSecret: (prompt: string) => Promise<string>;
+  /** Node version supplied by the executable for `vistalink studio`. */
+  nodeVersion?: string;
   fetch?: (input: Request) => Promise<Response>;
   sleep?: Sleep;
 }
@@ -244,7 +249,7 @@ async function ratesAfter(ctx: Ctx, data: any, opts: Opts) {
 
 export function buildProgram(deps: Deps): Command {
   const program = new Command("vistalink")
-    .description("Command line for the VistaLink hotel API v2.\nGrammar: vistalink <group> <verb> [id] [--flag value]. Flags are the JSON field names in kebab-case; objects take JSON; --data @file.json sends a whole body.")
+    .description("Command line for the VistaLink hotel API v2.\nRun `vistalink studio` for Studio setup, workspace pairing and the Node.js version check.\nGrammar: vistalink <group> <verb> [id] [--flag value]. Flags are the JSON field names in kebab-case; objects take JSON; --data @file.json sends a whole body.")
     .version(SDK_VERSION, "-v, --version")
     .option("--json", "print the raw JSON response")
     .option("--profile <name>", "credential profile (default: $VISTALINK_PROFILE or 'default')")
@@ -274,6 +279,7 @@ export function buildProgram(deps: Deps): Command {
     catalog: "amenity codes, booking engines, health, the OpenAPI document",
     quotes: "ask a hotel by email for a direct price: create, get, cancel, accept an offer",
     credentials: "register a payment credential for a card-entry booking",
+    studio: "Studio setup, workspace pairing and Node.js check",
   };
 
   // Generic commands, one per operation, with per-operation extensions.
@@ -512,6 +518,44 @@ export function buildProgram(deps: Deps): Command {
   const openapiOp = op("GET /v2/openapi.json");
   act(addOpenapiOptions(program.command("openapi").description("the OpenAPI document (short for catalog openapi)")), deps, openapiHandler(openapiOp));
 
+  // Point first-time users to Studio and explain its workspace pairing next to this API CLI.
+  act(program.command("studio").description(DESCRIPTIONS.studio), deps, async (ctx) => {
+    const nodeVersion = deps.nodeVersion ?? "unknown";
+    const major = Number(/^v?(\d+)/.exec(nodeVersion)?.[1] ?? 0);
+    const nodeOk = major >= 22;
+    const info = {
+      api_cli: "@vistalink/cli: makes VistaLink API calls from this machine",
+      studio_cli: "VistaLink Studio CLI: signs you in across your VistaLink workspaces",
+      node: { version: nodeVersion, required: ">=22 for Studio", ok: nodeOk },
+      keys: {
+        local: "`vistalink keys list` lists local profiles and indicates whether VISTALINK_API_KEY is set.",
+        remote: "`node studio.mjs keys list` shows keys in the signed-in remote workspace.",
+      },
+      links: { studio_guide: STUDIO_GUIDE_URL, workspace_pairing: STUDIO_PAIRING_URL, free_signup: FREE_ONBOARDING_URL },
+    };
+    if (ctx.globals.json) {
+      deps.stdout(json(info));
+      return;
+    }
+    deps.stdout([
+      "VistaLink has two CLI tools:",
+      "  @vistalink/cli is this API CLI. It calls the VistaLink API from your machine.",
+      "  VistaLink Studio CLI signs you in across your VistaLink workspaces.",
+      `Node.js ${nodeVersion}: ${nodeOk ? "ready for Studio (22+)" : "Studio requires Node.js 22 or newer"}`,
+      "",
+      "Start with a free developer account:",
+      `  ${FREE_ONBOARDING_URL}`,
+      "Studio setup and pairing guide:",
+      `  ${STUDIO_GUIDE_URL}`,
+      "Pair the Studio CLI with your workspace:",
+      `  ${STUDIO_PAIRING_URL}`,
+      "",
+      "Keys are separate:",
+      "  `vistalink keys list` lists local profiles and indicates whether VISTALINK_API_KEY is set.",
+      "  `node studio.mjs keys list` shows keys in the signed-in remote workspace.",
+    ].join("\n") + "\n");
+  });
+
   // login / logout / keys
   act(
     program
@@ -600,16 +644,30 @@ async function writeNdjsonStream(ctx: Ctx, body: ReadableStream<Uint8Array>, out
 
 /** Run the CLI and return the process exit code (never calls process.exit). */
 export async function run(argv: string[], deps: Deps): Promise<number> {
+  const wantsJson = argv.includes("--json");
+  // Commander writes usage diagnostics before throwing CommanderError. Capture them
+  // in JSON mode so every parser failure remains one machine-readable object.
+  let commanderDiagnostics = "";
   const program = buildProgram(deps);
+  if (wantsJson) {
+    const captureCommanderErrors = (command: Command) => {
+      command.configureOutput({ writeOut: deps.stdout, writeErr: (s) => { commanderDiagnostics += s; } });
+      for (const child of command.commands) captureCommanderErrors(child);
+    };
+    captureCommanderErrors(program);
+  }
   try {
     await program.parseAsync(argv, { from: "user" });
     return EXIT.ok;
   } catch (err) {
     if (err instanceof CommanderError) {
       if (err.code === "commander.helpDisplayed" || err.code === "commander.version" || err.code === "commander.help") return EXIT.ok;
+      if (wantsJson) {
+        const message = (err.message || commanderDiagnostics).replace(/^error:\s*/i, "").trim();
+        deps.stderr(json({ error: { code: "usage", message } }));
+      }
       return EXIT.usage; // commander already printed the message
     }
-    const wantsJson = argv.includes("--json");
     if (err instanceof VistaLinkError) {
       if (wantsJson) {
         deps.stderr(json({ error: { code: err.code, message: err.message, status: err.status, request_id: err.requestId, details: err.details } }));

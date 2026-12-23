@@ -6,6 +6,14 @@
 `@vistalink/api` (bundled into the binary) and `commander`, and runs on
 Node 20+.
 
+Run `vistalink studio` for the Node 22 check and links to the separate VistaLink
+Studio CLI. The API CLI makes calls from this machine; Studio signs you in across
+your VistaLink workspaces. `vistalink keys list` lists local profiles, while
+`node studio.mjs keys list` shows keys in the signed-in remote workspace. See the
+[Studio setup and pairing guide](https://vistalink.com/developers/agents/studio),
+[workspace CLI pairing](https://vistalink.com/developers/dashboard?tab=overview#workspace-cli),
+or [free onboarding](https://vistalink.com/developers/onboarding?tier=free).
+
 
 ```bash
 npm install -g @vistalink/cli

@@ -12,7 +12,7 @@ export interface Sent {
   body: any;
 }
 
-export function harness(replies: Reply[] | ((req: Sent) => Reply) = [], opts: { env?: Record<string, string>; files?: Record<string, string>; secret?: string; withKey?: boolean } = {}) {
+export function harness(replies: Reply[] | ((req: Sent) => Reply) = [], opts: { env?: Record<string, string>; files?: Record<string, string>; secret?: string; withKey?: boolean; nodeVersion?: string } = {}) {
   const sent: Sent[] = [];
   let out = "";
   let err = "";
@@ -56,6 +56,7 @@ export function harness(replies: Reply[] | ((req: Sent) => Reply) = [], opts: { 
       return lines;
     },
     readSecret: async () => opts.secret ?? "",
+    nodeVersion: opts.nodeVersion ?? "v22.0.0",
     sleep: async () => {},
     fetch: async (req) => {
       const text = req.body ? await req.text() : "";
