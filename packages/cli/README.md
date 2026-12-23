@@ -38,6 +38,13 @@ in the docs works as printed. `test/docs-grammar.test.ts` replays all 22
 samples the docs print, plus the same 22 built from `spec/openapi.v2.json`
 without the site's parameter overlay.
 
+For the next search page, pass the previous response's `next_cursor` by itself.
+The cursor carries the original search and is valid for 30 minutes:
+
+```bash
+vistalink --json search run --cursor "$NEXT_CURSOR"
+```
+
 The `<group> <verb>` of every API operation comes from the spec's
 `x-vistalink-cli` (`scripts/gen-operations.mjs` fails if an operation lacks
 it). Whether a command takes `--idempotency-key` comes from the declared
