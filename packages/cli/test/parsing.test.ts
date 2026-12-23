@@ -77,6 +77,13 @@ describe("commands → requests", () => {
     expect(await h.run(["search"])).toBe(2);
   });
 
+  it("search accepts a cursor by itself for the next page", async () => {
+    const h = harness([{ status: 200, body: { request_id: "r", search_id: "s", status: "completed", hotels: [], next_cursor: null } }]);
+    expect(await h.run(["--json", "search", "run", "--cursor", "cursor_page_2"])).toBe(0);
+    expect(h.sent[0].body).toEqual({ cursor: "cursor_page_2" });
+    expect(JSON.parse(h.out).search_id).toBe("s");
+  });
+
   it("hotel <id> and hotels get <id> map flags to the query string", async () => {
     const h = harness([{ status: 200, body: { request_id: "r", hotel_id: H1, core: { name: "Umiltà 36" } } }]);
     for (const argv of [["hotel", H1], ["hotels", "get", H1]]) {

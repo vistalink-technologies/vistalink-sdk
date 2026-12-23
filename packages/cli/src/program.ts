@@ -217,8 +217,8 @@ function searchBefore(_ctx: Ctx, args: string[], opts: Opts, body: Record<string
   if (opts.minStars !== undefined) filters.min_stars = parseValue(String(opts.minStars), "integer", "min-stars", _ctx.deps.readFile);
   if (opts.amenities !== undefined) filters.amenities = String(opts.amenities).split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
   if (Object.keys(filters).length) body.filters = filters;
-  if (body.query === undefined && body.search_id === undefined && !Object.keys(filters).length) {
-    throw new CliError('Give a query (vistalink search "…") or filters (--city, --check-in, …)');
+  if (body.query === undefined && body.search_id === undefined && body.cursor === undefined && !Object.keys(filters).length) {
+    throw new CliError('Give a query, filters (--city, --check-in, …), --cursor for a next page, or --search-id with --answers.');
   }
 }
 
