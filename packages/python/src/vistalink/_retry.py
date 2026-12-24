@@ -1,11 +1,32 @@
 from __future__ import annotations
 
+import json
 import random
 import time
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 
 RETRY_STATUSES = frozenset({429, 503})
+
+
+def should_retry_response(status_code: int, body: bytes | str | None) -> bool:
+    """Whether an HTTP response is worth retrying within the short retry window.
+
+    The Free live-rates daily quota resets at UTC midnight, so a `Retry-After`
+    that points to that reset cannot usefully be retried by this request loop.
+    The original response is returned so callers retain its complete error.
+    """
+    if status_code not in RETRY_STATUSES:
+        return False
+    if status_code != 429:
+        return True
+    try:
+        envelope = json.loads(body or b"{}")
+    except (TypeError, ValueError):
+        return True
+    error = envelope.get("error") if isinstance(envelope, dict) else None
+    details = error.get("details") if isinstance(error, dict) else None
+    return not (isinstance(details, dict) and details.get("reason") == "free_live_daily_cap")
 
 
 @dataclass(frozen=True)

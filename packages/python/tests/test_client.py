@@ -51,6 +51,32 @@ def test_retry_429_honours_retry_after(vl, sleeps):
     assert sleeps == [2.0]
 
 
+def test_free_live_daily_cap_returns_immediately_with_quota_details(vl, sleeps):
+    route = vl.router.post("/v2/rates")
+    details = {
+        "reason": "free_live_daily_cap",
+        "cap": 30,
+        "used": 30,
+        "remaining": 0,
+        "resets_at": 1_798_761_600,
+        "retryable": True,
+    }
+    route.respond(
+        429,
+        headers={"Retry-After": "43200"},
+        json={"error": {"code": "rate_limited", "message": "Free live rates daily cap reached", "request_id": "req_cap", "details": details}},
+    )
+    with pytest.raises(VistaLinkError) as ei:
+        vl.rates.live({"hotels": ["h1"], "stay": {"check_in": "2026-11-14", "check_out": "2026-11-16"}})
+    assert ei.value.code == "rate_limited"
+    assert ei.value.status == 429
+    assert ei.value.request_id == "req_cap"
+    assert ei.value.details == details
+    assert ei.value.retry_after == 43200.0
+    assert route.call_count == 1
+    assert sleeps == []
+
+
 def test_retry_503_backoff_then_error(vl, sleeps):
     route = vl.router.post("/v2/search").respond(503, json={"error": {"code": "unavailable", "message": "down", "request_id": "req_x"}})
     with pytest.raises(VistaLinkError) as ei:

@@ -9,7 +9,7 @@ from . import _base as b
 from . import models as m
 from . import webhooks as _webhooks
 from ._errors import VistaLinkError
-from ._retry import RETRY_STATUSES, RetryConfig, backoff_delay, parse_retry_after
+from ._retry import RETRY_STATUSES, RetryConfig, backoff_delay, parse_retry_after, should_retry_response
 
 
 class VistaLink:
@@ -77,7 +77,7 @@ class VistaLink:
                     self._sleep(backoff_delay(attempt, self._retry, None))
                     continue
                 raise VistaLinkError("network_error", f"Network error: {exc}") from exc
-            if response.status_code in RETRY_STATUSES and not last:
+            if should_retry_response(response.status_code, response.content) and not last:
                 self._sleep(backoff_delay(attempt, self._retry, parse_retry_after(response.headers.get("retry-after"))))
                 continue
             return b.parse_response(spec, response)
@@ -119,11 +119,13 @@ class VistaLink:
                     request = self._http.build_request(spec.method, url, headers=headers)
                     response = self._http.send(request, stream=True, follow_redirects=False)
                 if response.status_code in RETRY_STATUSES and not last:
-                    delay = backoff_delay(attempt, self._retry, parse_retry_after(response.headers.get("retry-after")))
-                    response.close()
-                    response = None
-                    self._sleep(delay)
-                    continue
+                    response.read()
+                    if should_retry_response(response.status_code, response.content):
+                        delay = backoff_delay(attempt, self._retry, parse_retry_after(response.headers.get("retry-after")))
+                        response.close()
+                        response = None
+                        self._sleep(delay)
+                        continue
                 if not response.is_success:
                     if spec.anonymous:
                         raise VistaLinkError(

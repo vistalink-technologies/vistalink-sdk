@@ -73,6 +73,21 @@ rates).
 | `chat` | `send` | |
 | `catalog` | `amenities`, `engines`, `health`, `openapi` | `openapi` fetches the document (public). `--url` prints only its URL |
 
+Use `vistalink rates <ids…> --live` for a single-stay live rates request. Free
+test keys can request the direct channel with up to 10
+submitted hotel inputs per job and 30 per workspace per UTC day. Repeated,
+unresolved and alias inputs count toward the daily limit. Replaying a request
+with the same `Idempotency-Key` does not count it again. Live rates keep the
+existing $0.02 charge per distinct hotel with an available positive-priced
+offer returned.
+Free test keys cannot use live `rates batch`, the `third_party` channel or a
+live refresh through hotel detail. Build or higher is required for live
+batch rates.
+
+When the daily Free allowance is exhausted, the API returns `rate_limited`
+with `details.remaining` and `details.resets_at`. The CLI surfaces that
+response immediately rather than retrying before the UTC reset.
+
 Shortcuts: `vistalink resolve …` = `hotels resolve`, `vistalink hotel <id>` =
 `hotels get`, `vistalink openapi` = `catalog openapi`.
 

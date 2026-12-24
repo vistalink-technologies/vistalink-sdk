@@ -54,8 +54,16 @@ PyPI `vistalink` were reserved at 0.0.1; the unscoped npm `vistalink` still
   bookings: `/v2/bookings`, `/v2/rates/batch`, `/v2/rooms/reconcile`, and
   `/v2/rates` when `freshness: "live"`. The caller can override it, and
   retries resend the same key.
-- Retries on 429 (honouring `Retry-After`) and 503, with jittered
-  exponential backoff.
+- Free test keys can try live direct rates through `/v2/rates` for one stay,
+  with up to 10 submitted hotel inputs per job and 30 per workspace per UTC
+  day. The daily count includes repeated, unresolved and alias inputs, while
+  an idempotent replay does not add another submission. Live rates keep the
+  existing $0.02 charge per distinct hotel with an available positive-priced
+  offer. Free test keys do not get live batch rates, third-party rates or
+  live refreshes through hotel detail.
+- Retries on 429 (honouring `Retry-After`) and 503 with jittered exponential
+  backoff. A Free live-rates daily-cap 429 returns immediately because its
+  `Retry-After` points to the UTC reset.
 - Errors come back as `VistaLinkError{code, message, requestId, status,
   details}`. `code` is the API's `error.code`.
 - `jobs.wait` / `bookings.wait` / `quotes.wait` polling, `jobs.download` for buffered `rates.batch`

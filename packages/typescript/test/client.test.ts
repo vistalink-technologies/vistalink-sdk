@@ -67,6 +67,33 @@ describe("retries", () => {
     expect(sleeps).toEqual([2000]);
   });
 
+  it("returns the Free live-rate daily cap immediately with its quota details", async () => {
+    const details = {
+      reason: "free_live_daily_cap",
+      cap: 30,
+      used: 30,
+      remaining: 0,
+      resets_at: 1_798_761_600,
+      retryable: true,
+    };
+    const { vl, calls, sleeps } = make([
+      {
+        status: 429,
+        body: { error: { code: "rate_limited", message: "Free live rates daily cap reached", request_id: "req_cap", details } },
+        headers: { "Retry-After": "43200" },
+      },
+    ]);
+    const err = await vl.rates.live({
+      hotels: ["h1"],
+      stay: { check_in: "2026-11-14", check_out: "2026-11-16" },
+    }).catch((e) => e);
+    expect(err).toBeInstanceOf(VistaLinkError);
+    expect(err).toMatchObject({ code: "rate_limited", status: 429, requestId: "req_cap", details });
+    expect(err.retryAfterSeconds).toBe(43200);
+    expect(calls).toHaveLength(1);
+    expect(sleeps).toEqual([]);
+  });
+
   it("retries 503 with exponential backoff and resends the same body", async () => {
     const { vl, calls, sleeps } = make([
       { status: 503, body: { error: { code: "unavailable", message: "x" } } },

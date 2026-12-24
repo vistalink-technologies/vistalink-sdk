@@ -247,7 +247,7 @@ export const OPERATIONS: Operation[] = [
         "name": "freshness",
         "kind": "string",
         "required": false,
-        "description": "`cached` answers now from stored prices; `live` reads the booking engines and answers 202 with a job (Build plan or higher). Stored direct prices exist for one party only: 2 adults in 1 room, no children. Any other party reads `unknown` on `cached` unless a live read priced it recently, so use `live` for it. Stored prices are refreshed at most once a day; see `observed_at`."
+        "description": "`cached` answers now from stored prices; `live` reads the booking engines and answers 202 with a job (Build plan or higher, or a Free test key for up to 10 direct hotel inputs per job and 30 submitted rows per workspace per UTC day). Stored direct prices exist for one party only: 2 adults in 1 room, no children. Any other party reads `unknown` on `cached` unless a live read priced it recently, so use `live` for it. Stored prices are refreshed at most once a day; see `observed_at`."
       },
       {
         "name": "max_age_hours",

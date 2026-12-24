@@ -17,6 +17,32 @@ async def test_async_auth_retry_and_idempotency(avl, sleeps):
     assert reqs[0].headers["idempotency-key"] == reqs[1].headers["idempotency-key"]
 
 
+async def test_async_free_live_daily_cap_returns_immediately_with_quota_details(avl, sleeps):
+    route = avl.router.post("/v2/rates")
+    details = {
+        "reason": "free_live_daily_cap",
+        "cap": 30,
+        "used": 30,
+        "remaining": 0,
+        "resets_at": 1_798_761_600,
+        "retryable": True,
+    }
+    route.respond(
+        429,
+        headers={"Retry-After": "43200"},
+        json={"error": {"code": "rate_limited", "message": "Free live rates daily cap reached", "request_id": "req_cap", "details": details}},
+    )
+    with pytest.raises(VistaLinkError) as ei:
+        await avl.rates.live({"hotels": ["h1"], "stay": {"check_in": "2026-11-14", "check_out": "2026-11-16"}})
+    assert ei.value.code == "rate_limited"
+    assert ei.value.status == 429
+    assert ei.value.request_id == "req_cap"
+    assert ei.value.details == details
+    assert ei.value.retry_after == 43200.0
+    assert route.call_count == 1
+    assert sleeps == []
+
+
 async def test_async_wait_and_errors(avl):
     route = avl.router.get("/v2/jobs/job_1")
     route.side_effect = [httpx.Response(200, json=job("running")), httpx.Response(200, json=job("succeeded"))]
