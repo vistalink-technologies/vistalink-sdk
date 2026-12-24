@@ -27,8 +27,9 @@ What the client does for you:
   `freshness: "live"`). Pass `{ idempotencyKey }` to choose it; retries resend
   the same key.
 - Retries 429 (honouring `Retry-After`) and 503 with jittered exponential
-  backoff (default 3 retries). Network errors are retried only for GET/DELETE
-  and idempotency-keyed POSTs.
+  backoff (default 3 retries). A Free live-rates daily-cap 429 returns
+  immediately because its `Retry-After` points to the UTC reset. Network
+  errors are retried only for GET/DELETE and idempotency-keyed POSTs.
 - Throws `VistaLinkError { code, message, requestId, status, details }` for
   every non-2xx (`code` is the API's `error.code`), plus client-side codes
   `network_error`, `timeout`, `job_failed`, `job_canceled`.
@@ -111,6 +112,14 @@ const done = await vl.jobs.wait(job.job_id, {
 });
 console.log(done.result);   // same shape as the cached response
 ```
+
+Free test keys can use `rates.live()` for direct rates on one stay, with up to
+10 submitted hotel inputs per job and 30 inputs per workspace per UTC day.
+Repeated, unresolved and alias inputs use the daily allowance. An idempotent
+replay does not use it again. The existing live-rate credit is $0.02 per
+distinct hotel with an available positive-priced offer returned. Live batch
+rates, the `third_party` channel and hotel-detail live refresh are unavailable
+to Free test keys.
 
 ### Batch rates: the NDJSON result
 

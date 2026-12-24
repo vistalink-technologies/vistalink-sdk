@@ -112,6 +112,21 @@ describe("commands → requests", () => {
     expect(JSON.parse(h.out)).toEqual(result);
   });
 
+  it("surfaces the Free live-rate daily cap without retrying until the reset", async () => {
+    const details = { reason: "free_live_daily_cap", cap: 30, used: 30, remaining: 0, resets_at: 1_798_761_600, retryable: true };
+    const h = harness([{
+      status: 429,
+      body: { error: { code: "rate_limited", message: "Free live rates daily cap reached", request_id: "req_cap", details } },
+      headers: { "Retry-After": "43200" },
+    }]);
+    const code = await h.run(["--json", "rates", H1, "--check-in", "2026-11-14", "--check-out", "2026-11-16", "--live"]);
+    expect(code).toBe(7);
+    expect(h.sent).toHaveLength(1);
+    expect(h.sent[0].url.pathname).toBe("/v2/rates");
+    expect(h.sent[0].body).toMatchObject({ hotels: [H1], freshness: "live", stay: { check_in: "2026-11-14", check_out: "2026-11-16" } });
+    expect(JSON.parse(h.err).error).toMatchObject({ code: "rate_limited", request_id: "req_cap", details });
+  });
+
   it("rates get (cached) sends no Idempotency-Key unless given", async () => {
     const h = harness([{ status: 200, body: { request_id: "r", results: [] } }]);
     await h.run(["rates", "get", "--hotels", `${H1},${H2}`, "--stay", '{"check_in":"2026-11-14","check_out":"2026-11-16"}']);
@@ -357,5 +372,13 @@ describe("commands → requests", () => {
   it("generated help descriptions retain the full normalized text", () => {
     const field = OPERATIONS.find((o) => o.key === "POST /v2/rooms/reconcile")!.body!.find((f) => f.name === "min_confidence")!;
     expect(field.description).toBe("Lowest match confidence, above 0 and at most 1, for two listings to be grouped as one room; weaker pairs stay in `unmatched`.");
+  });
+
+  it("rates help includes the Free test-key live limits from the spec", async () => {
+    const h = harness([], { withKey: false });
+    await h.run(["rates", "--help"]);
+    const help = (h.out + h.err).replace(/\s+/g, " ");
+    expect(help).toContain("Free test key limits are under --freshness");
+    expect(help).toContain("up to 10 direct hotel inputs per job and 30 submitted rows per workspace per UTC day");
   });
 });

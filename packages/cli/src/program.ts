@@ -229,7 +229,7 @@ function searchBefore(_ctx: Ctx, args: string[], opts: Opts, body: Record<string
 function addRatesConvenience(cmd: Command) {
   addStayOptions(cmd);
   return cmd
-    .option("--live", "fetch live (starts a job, same as --freshness live)")
+    .option("--live", "fetch live rates and start a job (Free test key limits are under --freshness)")
     .option("--no-wait", "with --live: print the job instead of waiting")
     .option("--timeout <seconds>", "how long to wait for a live job", "600");
 }

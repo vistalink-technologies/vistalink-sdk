@@ -526,7 +526,7 @@
           "Rates"
         ],
         "summary": "Rates for a stay",
-        "description": "Needs the `rates` scope. `freshness: cached` is synchronous and bills `rates.direct.cached` for each hotel that comes back `observed`, or `stale` within `max_age_hours`; `freshness: live` answers 202 with a `rates.live` job, needs the Build plan or higher, and bills `rates.direct.live` for each hotel it observes. `channel: third_party` is Enterprise-only (403 `forbidden`, `details.reason: enterprise_only` otherwise). Honours `Idempotency-Key` when it creates a job. The 202 carries `Retry-After`; read the job with `GET /v2/jobs/{job_id}?wait=25` to get the result in one request instead of polling.",
+        "description": "Needs the `rates` scope. `freshness: cached` is synchronous and bills `rates.direct.cached` for each hotel that comes back `observed`, or `stale` within `max_age_hours`; `freshness: live` answers 202 with a `rates.live` job and bills `rates.direct.live` for each distinct hotel with an available, positive-priced offer returned. Build or higher is required, except a Free test key can try the direct channel with up to 10 submitted hotel inputs per job and 30 per workspace per UTC day. Trial requests use normal credit and billing; a repeated input counts again, but an Idempotency-Key replay does not. Over the daily trial cap: 429 `rate_limited`, `details.reason: free_live_daily_cap`; if the quota store is unavailable: 503 `unavailable`, `details.reason: trial_quota_unavailable`. `channel: third_party` is Enterprise-only (403 `forbidden`, `details.reason: enterprise_only` otherwise). Honours `Idempotency-Key` when it creates a job. The 202 carries `Retry-After`; read the job with `GET /v2/jobs/{job_id}?wait=25` to get the result in one request instead of polling.",
         "operationId": "getRates",
         "requestBody": {
           "content": {
@@ -11042,7 +11042,7 @@
               "live"
             ],
             "title": "Freshness",
-            "description": "`cached` answers now from stored prices; `live` reads the booking engines and answers 202 with a job (Build plan or higher). Stored direct prices exist for one party only: 2 adults in 1 room, no children. Any other party reads `unknown` on `cached` unless a live read priced it recently, so use `live` for it. Stored prices are refreshed at most once a day; see `observed_at`.",
+            "description": "`cached` answers now from stored prices; `live` reads the booking engines and answers 202 with a job (Build plan or higher, or a Free test key for up to 10 direct hotel inputs per job and 30 submitted rows per workspace per UTC day). Stored direct prices exist for one party only: 2 adults in 1 room, no children. Any other party reads `unknown` on `cached` unless a live read priced it recently, so use `live` for it. Stored prices are refreshed at most once a day; see `observed_at`.",
             "default": "cached"
           },
           "max_age_hours": {

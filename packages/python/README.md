@@ -32,8 +32,10 @@ What the client does for you, same as the TypeScript SDK:
   `rooms.reconcile` and live `rates`. Pass `idempotency_key=` to set it
   yourself. Retries reuse the same key.
 - Retries 429 (honouring `Retry-After`) and 503 with jittered exponential
-  backoff (`max_retries=3`). Network errors are retried only for GET/DELETE
-  and POSTs that carry an idempotency key.
+  backoff (`max_retries=3`). A Free live-rates daily-cap 429 returns
+  immediately because its `Retry-After` points to the UTC reset. Network
+  errors are retried only for GET/DELETE and POSTs that carry an idempotency
+  key.
 - Raises `VistaLinkError(code, message, status, request_id, details)` for
   every non-2xx. Client-side codes are `network_error`, `timeout`,
   `job_failed` and `job_canceled`.
@@ -107,6 +109,14 @@ job = vl.rates.live({"hotels": [top.hotel_id], "stay": stay})        # 202 + Ide
 done = vl.jobs.wait(job.job_id, timeout=120, on_poll=lambda j: print(j.status, j.progress))
 print(done.result)                                                    # same shape as the cached response
 ```
+
+Free test keys can use `rates.live()` for direct rates on one stay, with up to
+10 submitted hotel inputs per job and 30 inputs per workspace per UTC day.
+Repeated, unresolved and alias inputs use the daily allowance. An idempotent
+replay does not use it again. The existing live-rate credit is $0.02 per
+distinct hotel with an available positive-priced offer returned. Live batch
+rates, the `third_party` channel and hotel-detail live refresh are unavailable
+to Free test keys.
 
 ### Batch rates: the NDJSON result
 

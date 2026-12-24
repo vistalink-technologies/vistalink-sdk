@@ -23,6 +23,21 @@ export const RETRY_STATUSES = new Set([429, 503]);
 
 export type Sleep = (ms: number, signal?: AbortSignal | null) => Promise<void>;
 
+/** Daily quotas cannot recover within this client's short retry window. */
+async function shouldRetryResponse(response: Response): Promise<boolean> {
+  if (!RETRY_STATUSES.has(response.status)) return false;
+  if (response.status !== 429) return true;
+  try {
+    const body = await response.clone().json() as {
+      error?: { details?: { reason?: unknown } | null } | null;
+    };
+    if (body?.error?.details?.reason === "free_live_daily_cap") return false;
+  } catch {
+    // Preserve the existing retry behavior for non-JSON and unfamiliar 429s.
+  }
+  return true;
+}
+
 export const sleep: Sleep = (ms, signal) =>
   new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason);
@@ -62,7 +77,8 @@ function withTimeout(signal: AbortSignal | null, timeoutMs: number): { signal: A
 }
 
 /**
- * Wrap a fetch so 429/503 are retried (honouring Retry-After), and network
+ * Wrap a fetch so 429/503 are retried (honouring Retry-After), except for the
+ * Free live-rates daily cap which cannot recover before UTC reset. Network
  * errors are retried only when the request is safe to repeat (GET/DELETE, or
  * a POST that carries an Idempotency-Key — the same key is resent).
  */
@@ -106,7 +122,7 @@ export function retryingFetch(
         });
       }
       timed.cancel();
-      if (!RETRY_STATUSES.has(response.status) || attempt >= opts.maxRetries) return response;
+      if (attempt >= opts.maxRetries || !(await shouldRetryResponse(response))) return response;
       const retryAfter = parseRetryAfter(response.headers.get("retry-after"));
       await response.body?.cancel().catch(() => {});
       await sleepFn(backoffDelay(attempt, opts, retryAfter), request.signal);
