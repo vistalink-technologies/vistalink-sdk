@@ -105,6 +105,13 @@ published spec, preserves package versions and leaves `spec/openapi.v2.json`
 unchanged. Package access is controlled by the preview API server. Use the
 preview base URL and key, and do not publish this branch before the API release.
 
+Use `vistalink packages availability --json` or `client.packages.availability()`
+to discover released airport pairs. Then call `client.packages.providers()`
+with a rates key to check account access and prices. Choose an exact pair
+from `routes` and call `validate` before sending a billable `quotes` request.
+A listed pair means the search is enabled. Availability for a specific stay
+requires a quote.
+
 ## Versioning
 
 - **SDK major.minor = spec `info.version` major.minor.** Spec 2.0.x gives

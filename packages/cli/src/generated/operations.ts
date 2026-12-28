@@ -957,6 +957,21 @@ export const OPERATIONS: Operation[] = [
     "public": true
   },
   {
+    "key": "GET /v2/packages/availability",
+    "cli": "packages availability",
+    "method": "GET",
+    "path": "/v2/packages/availability",
+    "summary": "List released package routes",
+    "pathParams": [],
+    "query": [],
+    "body": null,
+    "idempotent": false,
+    "idempotencyRequired": false,
+    "kind": "sync",
+    "scope": null,
+    "public": true
+  },
+  {
     "key": "GET /v2/packages/providers",
     "cli": "packages providers",
     "method": "GET",
@@ -984,7 +999,7 @@ export const OPERATIONS: Operation[] = [
         "name": "provider",
         "kind": "string",
         "required": true,
-        "description": ""
+        "description": "Use a provider returned by GET /v2/packages/providers."
       },
       {
         "name": "origin",
@@ -1078,7 +1093,7 @@ export const OPERATIONS: Operation[] = [
         "name": "provider",
         "kind": "string",
         "required": true,
-        "description": ""
+        "description": "Use a provider returned by GET /v2/packages/providers."
       },
       {
         "name": "origin",

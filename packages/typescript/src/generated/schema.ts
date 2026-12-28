@@ -548,6 +548,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/packages/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List released package routes */
+        get: operations["getPackageAvailability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/packages/providers": {
         parameters: {
             query?: never;
@@ -7704,13 +7721,22 @@ export interface components {
             /** Flight Number */
             flight_number: string;
         };
+        /** PackageAvailability */
+        PackageAvailability: {
+            /** Request Id */
+            request_id: string;
+            /** Billing */
+            billing: null;
+            /** Providers */
+            providers: components["schemas"]["ReleasedSource"][];
+        };
         /** PublicObservation */
         PublicObservation: {
             /**
              * Provider
-             * @enum {string}
+             * @description Use a provider returned by GET /v2/packages/providers.
              */
-            provider: "easyjet" | "onthebeach" | "tui_uk" | "despegar";
+            provider: string;
             /** Offer Id */
             offer_id: string;
             /**
@@ -7800,6 +7826,13 @@ export interface components {
             /** Retry After S */
             retry_after_s: number | null;
         };
+        /** ReleasedSource */
+        ReleasedSource: {
+            /** Provider */
+            provider: string;
+            /** Routes */
+            routes: string[];
+        };
         /** Room */
         Room: {
             /** Adults */
@@ -7811,9 +7844,11 @@ export interface components {
         Source: {
             /**
              * Provider
-             * @enum {string}
+             * @description Use a provider returned by GET /v2/packages/providers.
              */
-            provider: "easyjet" | "onthebeach" | "tui_uk" | "despegar";
+            provider: string;
+            /** Routes */
+            routes: string[];
             /** Access */
             access: string;
             /** Destinations */
@@ -7853,9 +7888,9 @@ export interface components {
         Trip: {
             /**
              * Provider
-             * @enum {string}
+             * @description Use a provider returned by GET /v2/packages/providers.
              */
-            provider: "easyjet" | "onthebeach" | "tui_uk" | "despegar";
+            provider: string;
             /** Origin */
             origin: string;
             /** Destination */
@@ -8061,8 +8096,10 @@ export type WebhookEventPayload = components['schemas']['WebhookEventPayload'];
 export type Catalogue = components['schemas']['Catalogue'];
 export type Coverage = components['schemas']['Coverage'];
 export type Flight = components['schemas']['Flight'];
+export type PackageAvailability = components['schemas']['PackageAvailability'];
 export type PublicObservation = components['schemas']['PublicObservation'];
 export type QuoteResponse = components['schemas']['QuoteResponse'];
+export type ReleasedSource = components['schemas']['ReleasedSource'];
 export type Room = components['schemas']['Room'];
 export type Source = components['schemas']['Source'];
 export type Trip = components['schemas']['Trip'];
@@ -10374,6 +10411,33 @@ export interface operations {
                 content: {
                     "application/json": Record<string, never>;
                 };
+            };
+        };
+    };
+    getPackageAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageAvailability"];
+                };
+            };
+            /** @description No configured package workers are ready */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

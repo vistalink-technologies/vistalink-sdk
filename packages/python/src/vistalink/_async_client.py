@@ -233,6 +233,10 @@ class Search(_Resource):
 class Packages(_Resource):
     """Package shopping preview. Access is controlled by the API key and server."""
 
+    async def availability(self) -> m.PackageAvailability:
+        """List released airport pairs without requesting prices."""
+        return await self._c._send(b.package_availability())
+
     async def providers(self) -> m.Catalogue:
         """List provider input rules and this key's access."""
         return await self._c._send(b.package_providers())

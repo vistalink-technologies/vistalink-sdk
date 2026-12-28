@@ -9,6 +9,33 @@
     }
   ],
   "paths": {
+    "/v2/packages/availability": {
+      "get": {
+        "tags": [
+          "Packages"
+        ],
+        "summary": "List released package routes",
+        "operationId": "getPackageAvailability",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageAvailability"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No configured package workers are ready"
+          }
+        },
+        "x-vistalink-kind": "sync",
+        "x-vistalink-cli": "vistalink packages availability",
+        "security": []
+      }
+    },
     "/v2/packages/providers": {
       "get": {
         "tags": [
@@ -392,17 +419,38 @@
           }
         ]
       },
+      "PackageAvailability": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "billing": {
+            "type": "null",
+            "title": "Billing"
+          },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/ReleasedSource"
+            },
+            "type": "array",
+            "title": "Providers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "billing",
+          "providers"
+        ],
+        "title": "PackageAvailability"
+      },
       "PublicObservation": {
         "properties": {
           "provider": {
             "type": "string",
-            "enum": [
-              "easyjet",
-              "onthebeach",
-              "tui_uk",
-              "despegar"
-            ],
-            "title": "Provider"
+            "title": "Provider",
+            "description": "Use a provider returned by GET /v2/packages/providers."
           },
           "offer_id": {
             "type": "string",
@@ -707,6 +755,27 @@
         ],
         "title": "QuoteResponse"
       },
+      "ReleasedSource": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "routes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Routes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "routes"
+        ],
+        "title": "ReleasedSource"
+      },
       "Room": {
         "properties": {
           "adults": {
@@ -736,13 +805,15 @@
         "properties": {
           "provider": {
             "type": "string",
-            "enum": [
-              "easyjet",
-              "onthebeach",
-              "tui_uk",
-              "despegar"
-            ],
-            "title": "Provider"
+            "title": "Provider",
+            "description": "Use a provider returned by GET /v2/packages/providers."
+          },
+          "routes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Routes"
           },
           "access": {
             "type": "string",
@@ -831,6 +902,7 @@
         "type": "object",
         "required": [
           "provider",
+          "routes",
           "access",
           "destinations",
           "origins",
@@ -850,13 +922,8 @@
         "properties": {
           "provider": {
             "type": "string",
-            "enum": [
-              "easyjet",
-              "onthebeach",
-              "tui_uk",
-              "despegar"
-            ],
-            "title": "Provider"
+            "title": "Provider",
+            "description": "Use a provider returned by GET /v2/packages/providers."
           },
           "origin": {
             "type": "string",

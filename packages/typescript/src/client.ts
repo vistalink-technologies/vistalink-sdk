@@ -749,6 +749,13 @@ export class CatalogResource extends Resource {
 
 /** Package shopping preview endpoints. Use only with a server that has enabled access for the key. */
 export class PackagesResource extends Resource {
+  /** `GET /v2/packages/availability` — released airport pairs. */
+  availability(opts?: RequestOptions): Promise<S["PackageAvailability"]> {
+    return this.vl._unwrap(
+      this.vl.raw.GET("/v2/packages/availability", { ...opts }) as Promise<FetchResult<S["PackageAvailability"]>>,
+    );
+  }
+
   /** `GET /v2/packages/providers` — provider input rules and this key's access. */
   providers(opts?: RequestOptions): Promise<S["Catalogue"]> {
     return this.vl._unwrap(

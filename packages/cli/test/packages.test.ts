@@ -14,6 +14,12 @@ const trip = {
 };
 
 describe("packages CLI preview", () => {
+  it("discovers released airport pairs", async () => {
+    const h = harness(() => ({ status: 200, body: { providers: [] } }));
+    expect(await h.run(["packages", "availability", "--json"])).toBe(0);
+    expect(h.sent[0].url.pathname).toBe("/v2/packages/availability");
+  });
+
   it("exposes providers, validate and quotes commands with an Idempotency-Key", async () => {
     const h = harness((req) => {
       if (req.url.pathname === "/v2/packages/providers") {

@@ -4487,6 +4487,14 @@ class Flight(BaseModel):
     flight_number: Annotated[str, Field(min_length=1, title="Flight Number")]
 
 
+class ReleasedSource(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    provider: Annotated[str, Field(title="Provider")]
+    routes: Annotated[list[str], Field(title="Routes")]
+
+
 class Room(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -4508,8 +4516,13 @@ class Source(BaseModel):
         extra="allow",
     )
     provider: Annotated[
-        Literal["easyjet", "onthebeach", "tui_uk", "despegar"], Field(title="Provider")
+        str,
+        Field(
+            description="Use a provider returned by GET /v2/packages/providers.",
+            title="Provider",
+        ),
     ]
+    routes: Annotated[list[str], Field(title="Routes")]
     access: Annotated[str, Field(title="Access")]
     destinations: Annotated[list[Destination], Field(title="Destinations")]
     origins: Annotated[list[Origin], Field(title="Origins")]
@@ -4535,7 +4548,11 @@ class Trip(BaseModel):
         extra="allow",
     )
     provider: Annotated[
-        Literal["easyjet", "onthebeach", "tui_uk", "despegar"], Field(title="Provider")
+        str,
+        Field(
+            description="Use a provider returned by GET /v2/packages/providers.",
+            title="Provider",
+        ),
     ]
     origin: Annotated[str, Field(pattern="^[A-Z]{3}$", title="Origin")]
     destination: Annotated[str, Field(pattern="^[A-Z]{3}$", title="Destination")]
@@ -6750,12 +6767,25 @@ class Catalogue(BaseModel):
     providers: Annotated[list[Source], Field(title="Providers")]
 
 
+class PackageAvailability(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    request_id: Annotated[str, Field(title="Request Id")]
+    billing: Annotated[None, Field(title="Billing")]
+    providers: Annotated[list[ReleasedSource], Field(title="Providers")]
+
+
 class PublicObservation(BaseModel):
     model_config = ConfigDict(
         extra="allow",
     )
     provider: Annotated[
-        Literal["easyjet", "onthebeach", "tui_uk", "despegar"], Field(title="Provider")
+        str,
+        Field(
+            description="Use a provider returned by GET /v2/packages/providers.",
+            title="Provider",
+        ),
     ]
     offer_id: Annotated[str, Field(pattern="^off_t[0-9a-f]+$", title="Offer Id")]
     observed_at: Annotated[AwareDatetime, Field(title="Observed At")]

@@ -178,6 +178,10 @@ def search(body: Body) -> Spec:
     return Spec("POST", "/v2/search", {200: model(m.SearchResponse)}, json=dump(body))
 
 
+def package_availability() -> Spec:
+    return Spec("GET", "/v2/packages/availability", {200: model(m.PackageAvailability)})
+
+
 def package_providers() -> Spec:
     return Spec("GET", "/v2/packages/providers", {200: model(m.Catalogue)})
 
