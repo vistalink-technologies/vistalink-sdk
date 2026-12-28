@@ -2731,7 +2731,7 @@ export interface components {
          *       },
          *       "request_id": "req_8f2c1a9b3d4e5f60",
          *       "status": "ok",
-         *       "version": "2.13.1"
+         *       "version": "2.13.2"
          *     }
          */
         Health: {
@@ -2743,8 +2743,8 @@ export interface components {
             status: "ok" | "degraded";
             /**
              * Version
-             * @description API version, `2.13.1`; the OpenAPI document's `info.version`.
-             * @default 2.13.1
+             * @description API version, `2.13.2`; the OpenAPI document's `info.version`.
+             * @default 2.13.2
              */
             version?: string;
             /**

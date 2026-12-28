@@ -1451,10 +1451,10 @@ class Health(BaseModel):
     version: Annotated[
         str | None,
         Field(
-            description="API version, `2.13.1`; the OpenAPI document's `info.version`.",
+            description="API version, `2.13.2`; the OpenAPI document's `info.version`.",
             title="Version",
         ),
-    ] = "2.13.1"
+    ] = "2.13.2"
     checks: Annotated[
         dict[str, Literal["ok", "unavailable"]] | None,
         Field(
