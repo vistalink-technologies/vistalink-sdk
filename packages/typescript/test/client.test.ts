@@ -639,3 +639,47 @@ describe("quotes", () => {
     await expect(vl2.quotes.wait("qte_1", { intervalMs: 1 })).resolves.toMatchObject({ status: "no_response" });
   });
 });
+
+describe("package shopping preview", () => {
+  const trip = {
+    provider: "easyjet" as const,
+    origin: "LTN",
+    destination: "BCN",
+    departure_date: "2027-10-12",
+    nights: 7,
+    rooms: [{ adults: 2, children_ages: [] }],
+    currency: "GBP" as const,
+    max_hotels: 1,
+    client_reference: "ada-preview-1",
+  };
+
+  it("calls providers, free validation and quotes with a required reusable key", async () => {
+    const { vl, calls } = make([
+      { status: 200, body: { request_id: "r1", billing: null, providers: [] } },
+      { status: 200, body: { request_id: "r2", billing: null, query: trip, access: "available", availability_checked: false, maximum_charge: null } },
+      { status: 200, body: { request_id: "r3", billing: null, truncated: false, client_reference: "ada-preview-1", status: "unknown", offers: [], complete: false, cached: null, coverage: null, reason: "provider_unavailable", retry_after_s: null } },
+    ]);
+    await expect(vl.packages.providers()).resolves.toMatchObject({ request_id: "r1", providers: [] });
+    await expect(vl.packages.validate(trip)).resolves.toMatchObject({ availability_checked: false });
+    await expect(vl.packages.quotes(trip, { idempotencyKey: "saved-search-1" })).resolves.toMatchObject({ status: "unknown" });
+    expect(calls.map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual([
+      "GET /v2/packages/providers",
+      "POST /v2/packages/validate",
+      "POST /v2/packages/quotes",
+    ]);
+    expect(calls[1].body).toEqual(trip);
+    expect(calls[2].body).toEqual(trip);
+    expect(calls[2].headers.get("idempotency-key")).toBe("saved-search-1");
+  });
+
+  it("generates and reuses an Idempotency-Key for quotes on a retry", async () => {
+    const { vl, calls } = make([
+      { status: 503, body: { error: { code: "unavailable", message: "retry" } } },
+      { status: 200, body: { request_id: "r3", billing: null, truncated: false, client_reference: null, status: "unknown", offers: [], complete: false, cached: null, coverage: null, reason: "provider_unavailable", retry_after_s: null } },
+    ]);
+    await vl.packages.quotes(trip);
+    const key = calls[0].headers.get("idempotency-key");
+    expect(key).toMatch(/^[0-9a-f-]{32,36}$/);
+    expect(calls[1].headers.get("idempotency-key")).toBe(key);
+  });
+});

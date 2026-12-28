@@ -17,6 +17,31 @@ async def test_async_auth_retry_and_idempotency(avl, sleeps):
     assert reqs[0].headers["idempotency-key"] == reqs[1].headers["idempotency-key"]
 
 
+async def test_async_packages_preview_routes_and_required_idempotency(avl):
+    providers = avl.router.get("/v2/packages/providers").respond(200, json={
+        "request_id": "r1", "billing": None, "providers": []})
+    trip = {
+        "provider": "easyjet", "origin": "LTN", "destination": "BCN", "departure_date": "2027-10-12",
+        "nights": 7, "rooms": [{"adults": 2, "children_ages": []}], "currency": "GBP", "max_hotels": 1,
+    }
+    assert (await avl.packages.providers()).request_id == "r1"
+
+    validation = avl.router.post("/v2/packages/validate").respond(200, json={
+        "request_id": "r2", "billing": None, "query": trip, "access": "available",
+        "availability_checked": False, "maximum_charge": None})
+    assert (await avl.packages.validate(trip)).availability_checked is False
+
+    quotes = avl.router.post("/v2/packages/quotes").respond(200, json={
+        "request_id": "r3", "billing": None, "truncated": False, "client_reference": None,
+        "status": "unknown", "offers": [], "complete": False, "cached": None,
+        "coverage": None, "reason": "provider_unavailable", "retry_after_s": None})
+    response = await avl.packages.quotes(trip, idempotency_key="saved-search-1")
+    assert isinstance(response, models.QuoteResponse)
+    assert response.status == "unknown"
+    assert providers.calls.last.request.method == "GET"
+    assert quotes.calls.last.request.headers["idempotency-key"] == "saved-search-1"
+
+
 async def test_async_free_live_daily_cap_returns_immediately_with_quota_details(avl, sleeps):
     route = avl.router.post("/v2/rates")
     details = {

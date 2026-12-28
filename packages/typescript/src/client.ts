@@ -273,6 +273,7 @@ export class VistaLink {
   readonly webhooks: WebhooksResource;
   readonly chat: ChatResource;
   readonly catalog: CatalogResource;
+  readonly packages: PackagesResource;
 
   constructor(opts: VistaLinkOptions = {}) {
     this.baseUrl = (opts.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
@@ -292,7 +293,15 @@ export class VistaLink {
     };
     if (opts.apiKey) headers.Authorization = `Bearer ${opts.apiKey}`;
     this.#headers = headers;
-    this._fetch = retryingFetch(baseFetch, retry, this.sleep);
+    const defaultFetch = retryingFetch(baseFetch, retry, this.sleep);
+    const packageQuoteFetch = retryingFetch(
+      baseFetch,
+      { ...retry, timeoutMs: opts.timeoutMs === undefined ? 150_000 : opts.timeoutMs },
+      this.sleep,
+    );
+    this._fetch = (request) => new URL(request.url).pathname.endsWith("/v2/packages/quotes") && request.method === "POST"
+      ? packageQuoteFetch(request)
+      : defaultFetch(request);
     this.raw = createClient<paths>({ baseUrl: this.baseUrl, headers, fetch: this._fetch });
     this.hotels = new HotelsResource(this);
     this.search = new SearchResource(this);
@@ -304,6 +313,7 @@ export class VistaLink {
     this.webhooks = new WebhooksResource(this);
     this.chat = new ChatResource(this);
     this.catalog = new CatalogResource(this);
+    this.packages = new PackagesResource(this);
   }
 
   /** @internal Build stream headers without exposing defaults on the client object. */
@@ -734,5 +744,38 @@ export class CatalogResource extends Resource {
   /** `GET /v2/openapi.json` — this API's OpenAPI 3.1 document (public). */
   openapi(opts?: RequestOptions): Promise<Record<string, unknown>> {
     return this.vl._unwrap(this.vl.raw.GET("/v2/openapi.json", { ...opts }) as Promise<FetchResult<Record<string, unknown>>>);
+  }
+}
+
+/** Package shopping preview endpoints. Use only with a server that has enabled access for the key. */
+export class PackagesResource extends Resource {
+  /** `GET /v2/packages/providers` — provider input rules and this key's access. */
+  providers(opts?: RequestOptions): Promise<S["Catalogue"]> {
+    return this.vl._unwrap(
+      this.vl.raw.GET("/v2/packages/providers", { ...opts }) as Promise<FetchResult<S["Catalogue"]>>,
+    );
+  }
+
+  /** `POST /v2/packages/validate` — validates eligibility without contacting a supplier. */
+  validate(body: S["Trip"], opts?: RequestOptions): Promise<S["Validation"]> {
+    return this.vl._unwrap(
+      this.vl.raw.POST("/v2/packages/validate", { body, ...opts }) as Promise<FetchResult<S["Validation"]>>,
+    );
+  }
+
+  /**
+   * `POST /v2/packages/quotes` — observes flight-and-hotel package offers. The required
+   * `Idempotency-Key` is generated when omitted. Supply and persist `idempotencyKey` when a
+   * retry must survive a process restart. Results are observations and cannot be booked.
+   */
+  quotes(body: S["Trip"], opts?: IdempotentRequestOptions): Promise<S["QuoteResponse"]> {
+    return this.vl._unwrap(
+      this.vl.raw.POST("/v2/packages/quotes", {
+        body,
+        params: this.vl._idemParams(opts),
+        signal: opts?.signal,
+        headers: opts?.headers,
+      }),
+    );
   }
 }

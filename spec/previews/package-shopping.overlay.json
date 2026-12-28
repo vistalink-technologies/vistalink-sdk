@@ -1,0 +1,1033 @@
+{
+  "info": {
+    "version": "2.13.2"
+  },
+  "tags": [
+    {
+      "name": "Packages",
+      "description": "Flight and hotel observations, separate from hotel-only rates."
+    }
+  ],
+  "paths": {
+    "/v2/packages/providers": {
+      "get": {
+        "tags": [
+          "Packages"
+        ],
+        "summary": "List package sources and this key’s access",
+        "operationId": "listPackageProviders",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Catalogue"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid itinerary"
+          },
+          "401": {
+            "description": "Invalid API key"
+          },
+          "403": {
+            "description": "Missing rates scope or package access"
+          },
+          "429": {
+            "description": "Request or hotel quota exceeded"
+          },
+          "503": {
+            "description": "Package service unavailable"
+          }
+        },
+        "x-vistalink-kind": "sync",
+        "x-vistalink-scope": "rates",
+        "x-vistalink-cli": "vistalink packages providers"
+      }
+    },
+    "/v2/packages/validate": {
+      "post": {
+        "tags": [
+          "Packages"
+        ],
+        "summary": "Check a package request without contacting a supplier",
+        "operationId": "validatePackageQuery",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Trip"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Validation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid itinerary"
+          },
+          "401": {
+            "description": "Invalid API key"
+          },
+          "403": {
+            "description": "Missing rates scope or package access"
+          },
+          "429": {
+            "description": "Request or hotel quota exceeded"
+          },
+          "503": {
+            "description": "Package service unavailable"
+          }
+        },
+        "x-vistalink-kind": "sync",
+        "x-vistalink-scope": "rates",
+        "x-vistalink-cli": "vistalink packages validate"
+      }
+    },
+    "/v2/packages/quotes": {
+      "post": {
+        "tags": [
+          "Packages"
+        ],
+        "summary": "Observe exact flight-and-hotel packages for eligible plans",
+        "description": "Use a fresh Idempotency-Key per search. A retry of the same request with the same key replays the response for 24 hours. Results are observations and cannot be booked. Coverage describes the trip before filters and max_hotels.",
+        "operationId": "getPackageQuotes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Trip"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid itinerary"
+          },
+          "401": {
+            "description": "Invalid API key"
+          },
+          "403": {
+            "description": "Missing rates scope or package access"
+          },
+          "429": {
+            "description": "Request or hotel quota exceeded"
+          },
+          "503": {
+            "description": "Package service unavailable"
+          },
+          "402": {
+            "description": "Insufficient credit"
+          },
+          "409": {
+            "description": "Idempotency conflict"
+          }
+        },
+        "x-vistalink-kind": "sync",
+        "x-vistalink-scope": "rates",
+        "x-vistalink-sku": [
+          "rates.ota.live"
+        ],
+        "x-vistalink-sku-rule": "One unit per distinct priced supplier hotel returned. Reusing the same key and body replays the original response without a second charge.",
+        "x-vistalink-cli": "vistalink packages quotes",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Required. Any unique string. Same key and same body returns the original response; same key and a different body is a 409.",
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            },
+            "example": "4f1c2b8e-booking-ada-rossi",
+            "required": true
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Catalogue": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "billing": {
+            "type": "null",
+            "title": "Billing"
+          },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "type": "array",
+            "title": "Providers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "billing",
+          "providers"
+        ],
+        "title": "Catalogue"
+      },
+      "Coverage": {
+        "properties": {
+          "pages": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages"
+          },
+          "pages_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages Remaining"
+          },
+          "source_rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Rows"
+          },
+          "rejected_rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected Rows"
+          },
+          "hotels": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hotels"
+          },
+          "offers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offers"
+          },
+          "reported_totals": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reported Totals"
+          }
+        },
+        "type": "object",
+        "title": "Coverage"
+      },
+      "Flight": {
+        "properties": {
+          "direction": {
+            "type": "string",
+            "enum": [
+              "outbound",
+              "inbound"
+            ],
+            "title": "Direction"
+          },
+          "origin": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Origin"
+          },
+          "destination": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Destination"
+          },
+          "departure": {
+            "type": "string",
+            "title": "Departure"
+          },
+          "arrival": {
+            "type": "string",
+            "title": "Arrival"
+          },
+          "flight_number": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Flight Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "direction",
+          "origin",
+          "destination",
+          "departure",
+          "arrival",
+          "flight_number"
+        ],
+        "title": "Flight"
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "title": "Status",
+            "description": "`ok` when every dependency is up (HTTP 200), `degraded` when one is down (HTTP 503)."
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "API version, `2.13.2`; the OpenAPI document's `info.version`.",
+            "default": "2.13.2"
+          },
+          "checks": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "ok",
+                "unavailable"
+              ]
+            },
+            "type": "object",
+            "title": "Checks",
+            "description": "State of each dependency checked, keyed by name (`database`): `ok` or `unavailable`."
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id",
+            "description": "Id of this request."
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "Health",
+        "description": "Response of `GET /v2/health`.",
+        "examples": [
+          {
+            "checks": {
+              "database": "ok"
+            },
+            "request_id": "req_8f2c1a9b3d4e5f60",
+            "status": "ok",
+            "version": "2.13.2"
+          }
+        ]
+      },
+      "PublicObservation": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "easyjet",
+              "onthebeach",
+              "tui_uk",
+              "despegar"
+            ],
+            "title": "Provider"
+          },
+          "offer_id": {
+            "type": "string",
+            "pattern": "^off_t[0-9a-f]+$",
+            "title": "Offer Id"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Observed At"
+          },
+          "origin": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Origin"
+          },
+          "destination": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Destination"
+          },
+          "departure_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Departure Date"
+          },
+          "check_in": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check In"
+          },
+          "return_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Return Date"
+          },
+          "nights": {
+            "type": "integer",
+            "title": "Nights"
+          },
+          "rooms": {
+            "items": {
+              "$ref": "#/components/schemas/Room"
+            },
+            "type": "array",
+            "title": "Rooms"
+          },
+          "source_hotel_id": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "title": "Source Hotel Id"
+          },
+          "hotel_name": {
+            "type": "string",
+            "title": "Hotel Name"
+          },
+          "source_room_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Room Code"
+          },
+          "room_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Name"
+          },
+          "board": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "self_catering",
+                  "breakfast",
+                  "half",
+                  "full",
+                  "all_inclusive"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board"
+          },
+          "flights": {
+            "items": {
+              "$ref": "#/components/schemas/Flight"
+            },
+            "type": "array",
+            "minItems": 2,
+            "title": "Flights"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*(\\.[0-9]+)?$",
+            "title": "Total"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "GBP",
+              "MXN"
+            ],
+            "title": "Currency"
+          },
+          "price_basis": {
+            "type": "string",
+            "const": "party_package",
+            "title": "Price Basis"
+          },
+          "tax_basis": {
+            "type": "string",
+            "title": "Tax Basis"
+          },
+          "refundable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refundable"
+          },
+          "comparison_gaps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Comparison Gaps"
+          },
+          "price_review": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Review"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "offer_id",
+          "observed_at",
+          "origin",
+          "destination",
+          "departure_date",
+          "check_in",
+          "return_date",
+          "nights",
+          "rooms",
+          "source_hotel_id",
+          "hotel_name",
+          "source_room_code",
+          "room_name",
+          "board",
+          "flights",
+          "total",
+          "currency",
+          "price_basis",
+          "tax_basis",
+          "refundable",
+          "comparison_gaps"
+        ],
+        "title": "PublicObservation"
+      },
+      "QuoteResponse": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "billing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Billing"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
+          "client_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Reference"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "offers",
+              "unknown"
+            ],
+            "title": "Status"
+          },
+          "offers": {
+            "items": {
+              "$ref": "#/components/schemas/PublicObservation"
+            },
+            "type": "array",
+            "title": "Offers"
+          },
+          "complete": {
+            "type": "boolean",
+            "const": false,
+            "title": "Complete"
+          },
+          "cached": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Coverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "retry_after_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry After S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "billing",
+          "truncated",
+          "client_reference",
+          "status",
+          "offers",
+          "complete",
+          "cached",
+          "coverage",
+          "reason",
+          "retry_after_s"
+        ],
+        "title": "QuoteResponse"
+      },
+      "Room": {
+        "properties": {
+          "adults": {
+            "type": "integer",
+            "maximum": 2.0,
+            "minimum": 2.0,
+            "title": "Adults"
+          },
+          "children_ages": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 0,
+            "title": "Children Ages"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "adults",
+          "children_ages"
+        ],
+        "title": "Room"
+      },
+      "Source": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "easyjet",
+              "onthebeach",
+              "tui_uk",
+              "despegar"
+            ],
+            "title": "Provider"
+          },
+          "access": {
+            "type": "string",
+            "title": "Access"
+          },
+          "destinations": {
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            },
+            "type": "array",
+            "title": "Destinations"
+          },
+          "origins": {
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            },
+            "type": "array",
+            "title": "Origins"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "GBP",
+              "MXN"
+            ],
+            "title": "Currency"
+          },
+          "market": {
+            "type": "string",
+            "enum": [
+              "GB",
+              "MX"
+            ],
+            "title": "Market"
+          },
+          "adults": {
+            "type": "integer",
+            "title": "Adults"
+          },
+          "rooms": {
+            "type": "integer",
+            "title": "Rooms"
+          },
+          "children": {
+            "type": "integer",
+            "title": "Children"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Billing"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "page_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Size"
+          },
+          "max_hotels": {
+            "type": "integer",
+            "title": "Max Hotels"
+          },
+          "nights_by_destination": {
+            "additionalProperties": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Nights By Destination"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "access",
+          "destinations",
+          "origins",
+          "currency",
+          "market",
+          "adults",
+          "rooms",
+          "children",
+          "unit_price",
+          "page_size",
+          "max_hotels",
+          "nights_by_destination"
+        ],
+        "title": "Source"
+      },
+      "Trip": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "easyjet",
+              "onthebeach",
+              "tui_uk",
+              "despegar"
+            ],
+            "title": "Provider"
+          },
+          "origin": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Origin"
+          },
+          "destination": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Destination"
+          },
+          "departure_date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "title": "Departure Date"
+          },
+          "check_in": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check In"
+          },
+          "nights": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Nights"
+          },
+          "rooms": {
+            "items": {
+              "$ref": "#/components/schemas/Room"
+            },
+            "type": "array",
+            "maxItems": 1,
+            "minItems": 1,
+            "title": "Rooms"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "GBP",
+              "MXN"
+            ],
+            "title": "Currency"
+          },
+          "source_hotel_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1,
+                "pattern": "^\\S+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Hotel Id"
+          },
+          "board": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "self_catering",
+                  "breakfast",
+                  "half",
+                  "full",
+                  "all_inclusive"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Board"
+          },
+          "page": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Page",
+            "default": 1
+          },
+          "max_hotels": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Max Hotels",
+            "description": "Maximum distinct hotels to return and bill. Set to 1 for an exact property."
+          },
+          "client_reference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._-]{1,100}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Reference"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "provider",
+          "origin",
+          "destination",
+          "departure_date",
+          "nights",
+          "rooms",
+          "currency",
+          "max_hotels"
+        ],
+        "title": "Trip",
+        "description": "One exact itinerary. Hotel references remain with the caller."
+      },
+      "Validation": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "billing": {
+            "type": "null",
+            "title": "Billing"
+          },
+          "query": {
+            "$ref": "#/components/schemas/Trip"
+          },
+          "access": {
+            "type": "string",
+            "title": "Access"
+          },
+          "availability_checked": {
+            "type": "boolean",
+            "const": false,
+            "title": "Availability Checked"
+          },
+          "maximum_charge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Billing"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "billing",
+          "query",
+          "access",
+          "availability_checked",
+          "maximum_charge"
+        ],
+        "title": "Validation"
+      }
+    }
+  }
+}

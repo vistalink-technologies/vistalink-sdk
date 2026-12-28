@@ -40,6 +40,47 @@ What the client does for you:
   `search.pages()` cursor pagination, `webhooks.verify()`.
 - `vl.raw` is the typed openapi-fetch client for anything else.
 
+## Package shopping preview
+
+This branch exposes the preview routes through `vl.packages`. Use the preview
+API host and a key the server has enabled. The service controls plan access and
+production access is not enabled yet. A package response is an observation and
+cannot be submitted to the booking endpoint.
+
+Package quotes can take about 130 seconds. The client uses a 150-second
+per-attempt timeout for that route by default. An explicit `timeoutMs` overrides
+it. Persist the exact body and idempotency key before the first billable search.
+Reusing both lets a caller retry safely after a process restart.
+
+```ts
+const preview = new VistaLink({
+  apiKey: process.env.VISTALINK_API_KEY,
+  baseUrl: process.env.VISTALINK_BASE_URL,
+  timeoutMs: 150_000,
+});
+const trip: Parameters<typeof preview.packages.validate>[0] = {
+  provider: "easyjet",
+  origin: "LTN",
+  destination: "BCN",
+  departure_date: "2027-10-12",
+  nights: 7,
+  rooms: [{ adults: 2, children_ages: [] }],
+  currency: "GBP",
+  max_hotels: 1,
+};
+const providers = await preview.packages.providers();
+const validation = await preview.packages.validate(trip);
+if (validation.access === "available") {
+  const quotes = await preview.packages.quotes(trip, {
+    idempotencyKey: process.env.PACKAGE_SEARCH_IDEMPOTENCY_KEY!,
+  });
+  console.log(providers, quotes.offers);
+}
+```
+
+The TypeScript client generates a key when one is omitted. Pass a persisted
+`idempotencyKey` to reuse it across separate process runs.
+
 ## 1. Resolve identifiers to hotel ids (free)
 
 ```ts

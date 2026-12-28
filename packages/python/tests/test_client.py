@@ -25,6 +25,33 @@ def test_auth_header_and_typed_response(vl):
     assert req.headers["x-vistalink-client"].startswith("vistalink-python/")
 
 
+def test_packages_preview_routes_and_required_idempotency(vl):
+    providers = vl.router.get("/v2/packages/providers").respond(200, json={
+        "request_id": "r1", "billing": None, "providers": []})
+    trip = {
+        "provider": "easyjet", "origin": "LTN", "destination": "BCN", "departure_date": "2027-10-12",
+        "nights": 7, "rooms": [{"adults": 2, "children_ages": []}], "currency": "GBP", "max_hotels": 1,
+    }
+    assert vl.packages.providers().request_id == "r1"
+
+    validation = vl.router.post("/v2/packages/validate").respond(200, json={
+        "request_id": "r2", "billing": None, "query": trip, "access": "available",
+        "availability_checked": False, "maximum_charge": None})
+    assert vl.packages.validate(trip).availability_checked is False
+
+    quotes = vl.router.post("/v2/packages/quotes").respond(200, json={
+        "request_id": "r3", "billing": None, "truncated": False, "client_reference": None,
+        "status": "unknown", "offers": [], "complete": False, "cached": None,
+        "coverage": None, "reason": "provider_unavailable", "retry_after_s": None})
+    response = vl.packages.quotes(trip, idempotency_key="saved-search-1")
+    assert isinstance(response, models.QuoteResponse)
+    assert response.status == "unknown"
+    assert providers.calls.last.request.method == "GET"
+    assert body(validation.calls.last) == trip
+    assert body(quotes.calls.last) == trip
+    assert quotes.calls.last.request.headers["idempotency-key"] == "saved-search-1"
+
+
 def test_models_are_accepted_as_bodies(vl):
     route = vl.router.post("/v2/search").respond(200, json={"request_id": "r", "search_id": "s", "status": "completed", "hotels": []})
     vl.search.run(models.SearchRequest(query="rome", limit=5))

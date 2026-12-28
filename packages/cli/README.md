@@ -58,7 +58,9 @@ The `<group> <verb>` of every API operation comes from the spec's
 it). Whether a command takes `--idempotency-key` comes from the declared
 `Idempotency-Key` header. A key is generated when that header is required
 (bookings) or the call starts a job (`x-vistalink-kind: job`, or `--live`
-rates).
+rates). Package quotes always send the required header. Pass your own
+`--idempotency-key` and keep it with the request body to retry after restarting
+the CLI.
 
 | Group | Verbs (docs) | Extras |
 |---|---|---|
@@ -72,6 +74,25 @@ rates).
 | `webhooks` | `list`, `create`, `delete <id>`, `deliveries <id>` | `tail <id> [--interval 5] [--once]` |
 | `chat` | `send` | |
 | `catalog` | `amenities`, `engines`, `health`, `openapi` | `openapi` fetches the document (public). `--url` prints only its URL |
+| `packages` | `providers`, `validate`, `quotes` | package shopping preview; quote requests use a 150-second per-attempt timeout by default |
+
+## Package shopping preview
+
+These commands are generated from the preview OpenAPI document in this branch.
+Use the preview host and key supplied for your account. The API server controls
+access, and production access has not been enabled. A quote result is an
+observation and cannot be booked.
+
+```bash
+vistalink --base-url "$PREVIEW_API_ORIGIN" packages providers --json
+vistalink --base-url "$PREVIEW_API_ORIGIN" packages validate --data @trip.json --json
+vistalink --base-url "$PREVIEW_API_ORIGIN" packages quotes --data @trip.json \
+  --idempotency-key "$PACKAGE_SEARCH_IDEMPOTENCY_KEY" --timeout 150 --json
+```
+
+Save the exact request body and key before a billable quote search. Reuse both
+when retrying. `--timeout` is per HTTP attempt, and the default 150 seconds
+covers the preview's roughly 130-second search deadline.
 
 Use `vistalink rates <ids…> --live` for a single-stay live rates request. Free
 test keys can request the direct channel with up to 10

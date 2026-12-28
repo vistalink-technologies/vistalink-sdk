@@ -82,13 +82,13 @@ class Ctx {
     return (this.globals.baseUrl ?? this.deps.env.VISTALINK_BASE_URL ?? stored ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
   }
 
-  client(requireKey = true, keyOverride?: string): VistaLink {
+  client(requireKey = true, keyOverride?: string, timeoutMs?: number): VistaLink {
     const stored = this.deps.store.load(this.profile);
     const apiKey = keyOverride ?? this.deps.env.VISTALINK_API_KEY ?? stored?.key;
     if (requireKey && !apiKey) {
       throw new CliError("No API key. Run `vistalink login` or set VISTALINK_API_KEY.", EXIT.unauthorized, "unauthorized");
     }
-    return new VistaLink({ apiKey, baseUrl: this.baseUrl(stored?.meta.base_url), fetch: this.deps.fetch, sleep: this.deps.sleep });
+    return new VistaLink({ apiKey, baseUrl: this.baseUrl(stored?.meta.base_url), timeoutMs, fetch: this.deps.fetch, sleep: this.deps.sleep });
   }
 
   emit(data: unknown, render?: (d: any) => string) {
@@ -154,7 +154,13 @@ function genericHandler(o: Operation, before?: (ctx: Ctx, args: string[], opts: 
       const missing = missingRequired(o, body);
       if (missing.length) throw new CliError(`Missing required ${missing.map((f) => `--${kebab(f.name)}`).join(", ")} (or pass --data)`);
     }
-    const vl = ctx.client(!o.public);
+    let requestTimeoutMs: number | undefined;
+    if (o.key === "POST /v2/packages/quotes") {
+      const seconds = Number(opts.timeout ?? 150);
+      if (!Number.isFinite(seconds) || seconds < 0) throw new CliError("--timeout expects a non-negative number of seconds");
+      requestTimeoutMs = seconds * 1000;
+    }
+    const vl = ctx.client(!o.public, undefined, requestTimeoutMs);
     let data = await callOperation(vl, o, args.slice(0, o.pathParams.length), queryFromFlags(o, opts), body, opts.idempotencyKey as string | undefined);
     if (after) data = await after(ctx, data, opts, args);
     if (data !== undefined) ctx.emit(data, RENDERERS[o.key]);
@@ -280,6 +286,7 @@ export function buildProgram(deps: Deps): Command {
     chat: "conversational search",
     catalog: "amenity codes, booking engines, health, the OpenAPI document",
     quotes: "ask a hotel by email for a direct price: create, get, cancel, accept an offer",
+    packages: "preview flight-and-hotel package sources, validation and quotes",
     credentials: "register a payment credential for a card-entry booking",
     studio: "Studio setup, workspace pairing and Node.js check",
   };
@@ -405,6 +412,9 @@ export function buildProgram(deps: Deps): Command {
           if (next.url) ctx.info(`next: ${next.action} → ${next.url}`);
           return done;
         };
+        break;
+      case "POST /v2/packages/quotes":
+        cmd.option("--timeout <seconds>", "per-attempt timeout; package searches can take about 130 seconds", "150");
         break;
       case "DELETE /v2/webhooks/{webhook_id}":
         after = async (_c, _d, _o, args) => ({ webhook_id: args[0], deleted: true }); // 204, no body

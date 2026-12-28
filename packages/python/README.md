@@ -45,6 +45,45 @@ What the client does for you, same as the TypeScript SDK:
   `GET /v2/jobs/{id}/result`), `booking_next_step()`, `jobs.list_all()` /
   `search.pages()`, and `webhooks.verify()`.
 
+## Package shopping preview
+
+This branch exposes `packages.providers()`, `packages.validate()` and
+`packages.quotes()` on both `VistaLink` and `AsyncVistaLink`. Use the preview
+API host and a key enabled by the API server. Production access is not enabled
+yet. Quote results are observations and cannot be booked.
+
+The preview search can take about 130 seconds. The clients use a 150-second
+per-request timeout on package quote calls when they manage the HTTP client.
+An explicit `timeout` overrides it, and a caller-supplied HTTP client keeps its
+own timeout. Persist the exact body and `idempotency_key` before the first
+billable search. Reuse both after a process restart.
+
+```python
+trip = {
+    "provider": "easyjet",
+    "origin": "LTN",
+    "destination": "BCN",
+    "departure_date": "2027-10-12",
+    "nights": 7,
+    "rooms": [{"adults": 2, "children_ages": []}],
+    "currency": "GBP",
+    "max_hotels": 1,
+}
+
+with VistaLink(
+    api_key=os.environ["VISTALINK_API_KEY"],
+    base_url=os.environ["VISTALINK_BASE_URL"],
+    timeout=150.0,
+) as preview:
+    providers = preview.packages.providers()
+    validation = preview.packages.validate(trip)
+    if validation.access == "available":
+        result = preview.packages.quotes(
+            trip,
+            idempotency_key=os.environ["PACKAGE_SEARCH_IDEMPOTENCY_KEY"],
+        )
+```
+
 ## 1. Resolve identifiers (free)
 
 ```python

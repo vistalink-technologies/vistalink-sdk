@@ -1451,10 +1451,10 @@ class Health(BaseModel):
     version: Annotated[
         str | None,
         Field(
-            description="API version, `2.13.1`; the OpenAPI document's `info.version`.",
+            description="API version, `2.13.2`; the OpenAPI document's `info.version`.",
             title="Version",
         ),
-    ] = "2.13.1"
+    ] = "2.13.2"
     checks: Annotated[
         dict[str, Literal["ok", "unavailable"]] | None,
         Field(
@@ -4462,6 +4462,126 @@ class WebhookEventPayload(BaseModel):
     ]
 
 
+class Coverage(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    pages: Annotated[list[int] | None, Field(title="Pages")] = None
+    pages_remaining: Annotated[int | None, Field(title="Pages Remaining")] = None
+    source_rows: Annotated[int | None, Field(title="Source Rows")] = None
+    rejected_rows: Annotated[int | None, Field(title="Rejected Rows")] = None
+    hotels: Annotated[int | None, Field(title="Hotels")] = None
+    offers: Annotated[int | None, Field(title="Offers")] = None
+    reported_totals: Annotated[list[int] | None, Field(title="Reported Totals")] = None
+
+
+class Flight(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    direction: Annotated[Literal["outbound", "inbound"], Field(title="Direction")]
+    origin: Annotated[str, Field(pattern="^[A-Z]{3}$", title="Origin")]
+    destination: Annotated[str, Field(pattern="^[A-Z]{3}$", title="Destination")]
+    departure: Annotated[str, Field(title="Departure")]
+    arrival: Annotated[str, Field(title="Arrival")]
+    flight_number: Annotated[str, Field(min_length=1, title="Flight Number")]
+
+
+class Room(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    adults: Annotated[int, Field(ge=2, le=2, title="Adults")]
+    children_ages: Annotated[list[int], Field(max_length=0, title="Children Ages")]
+
+
+class Destination(RootModel[str]):
+    root: Annotated[str, Field(pattern="^[A-Z]{3}$")]
+
+
+class Origin(RootModel[str]):
+    root: Annotated[str, Field(pattern="^[A-Z]{3}$")]
+
+
+class Source(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    provider: Annotated[
+        Literal["easyjet", "onthebeach", "tui_uk", "despegar"], Field(title="Provider")
+    ]
+    access: Annotated[str, Field(title="Access")]
+    destinations: Annotated[list[Destination], Field(title="Destinations")]
+    origins: Annotated[list[Origin], Field(title="Origins")]
+    currency: Annotated[Literal["GBP", "MXN"], Field(title="Currency")]
+    market: Annotated[Literal["GB", "MX"], Field(title="Market")]
+    adults: Annotated[int, Field(title="Adults")]
+    rooms: Annotated[int, Field(title="Rooms")]
+    children: Annotated[int, Field(title="Children")]
+    unit_price: Billing | None
+    page_size: Annotated[int | None, Field(title="Page Size")]
+    max_hotels: Annotated[int, Field(title="Max Hotels")]
+    nights_by_destination: Annotated[
+        dict[str, list[int]], Field(title="Nights By Destination")
+    ]
+
+
+class Trip(BaseModel):
+    """
+    One exact itinerary. Hotel references remain with the caller.
+    """
+
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    provider: Annotated[
+        Literal["easyjet", "onthebeach", "tui_uk", "despegar"], Field(title="Provider")
+    ]
+    origin: Annotated[str, Field(pattern="^[A-Z]{3}$", title="Origin")]
+    destination: Annotated[str, Field(pattern="^[A-Z]{3}$", title="Destination")]
+    departure_date: Annotated[
+        str, Field(pattern="^\\d{4}-\\d{2}-\\d{2}$", title="Departure Date")
+    ]
+    check_in: Annotated[date_aliased | None, Field(title="Check In")] = None
+    nights: Annotated[int, Field(ge=1, le=30, title="Nights")]
+    rooms: Annotated[list[Room], Field(max_length=1, min_length=1, title="Rooms")]
+    currency: Annotated[Literal["GBP", "MXN"], Field(title="Currency")]
+    source_hotel_id: Annotated[
+        str | None,
+        Field(max_length=500, min_length=1, pattern="^\\S+$", title="Source Hotel Id"),
+    ] = None
+    board: Annotated[
+        Literal["none", "self_catering", "breakfast", "half", "full", "all_inclusive"]
+        | None,
+        Field(title="Board"),
+    ] = None
+    page: Annotated[int | None, Field(ge=1, le=1000, title="Page")] = 1
+    max_hotels: Annotated[
+        int,
+        Field(
+            description="Maximum distinct hotels to return and bill. Set to 1 for an exact property.",
+            ge=1,
+            le=500,
+            title="Max Hotels",
+        ),
+    ]
+    client_reference: Annotated[
+        str | None, Field(pattern="^[A-Za-z0-9._-]{1,100}$", title="Client Reference")
+    ] = None
+
+
+class Validation(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    request_id: Annotated[str, Field(title="Request Id")]
+    billing: Annotated[None, Field(title="Billing")]
+    query: Trip
+    access: Annotated[str, Field(title="Access")]
+    availability_checked: Annotated[Literal[False], Field(title="Availability Checked")]
+    maximum_charge: Billing | None
+
+
 class AmenityList(BaseModel):
     """
     Response of `GET /v2/amenities`.
@@ -6619,6 +6739,70 @@ class Venue(BaseModel):
         list[DetailImage] | None,
         Field(description="Images of the venue.", title="Images"),
     ] = None
+
+
+class Catalogue(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    request_id: Annotated[str, Field(title="Request Id")]
+    billing: Annotated[None, Field(title="Billing")]
+    providers: Annotated[list[Source], Field(title="Providers")]
+
+
+class PublicObservation(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    provider: Annotated[
+        Literal["easyjet", "onthebeach", "tui_uk", "despegar"], Field(title="Provider")
+    ]
+    offer_id: Annotated[str, Field(pattern="^off_t[0-9a-f]+$", title="Offer Id")]
+    observed_at: Annotated[AwareDatetime, Field(title="Observed At")]
+    origin: Annotated[str, Field(pattern="^[A-Z]{3}$", title="Origin")]
+    destination: Annotated[str, Field(pattern="^[A-Z]{3}$", title="Destination")]
+    departure_date: Annotated[date_aliased, Field(title="Departure Date")]
+    check_in: Annotated[date_aliased | None, Field(title="Check In")]
+    return_date: Annotated[date_aliased, Field(title="Return Date")]
+    nights: Annotated[int, Field(title="Nights")]
+    rooms: Annotated[list[Room], Field(title="Rooms")]
+    source_hotel_id: Annotated[
+        str,
+        Field(max_length=500, min_length=1, pattern="^\\S+$", title="Source Hotel Id"),
+    ]
+    hotel_name: Annotated[str, Field(title="Hotel Name")]
+    source_room_code: Annotated[str | None, Field(title="Source Room Code")]
+    room_name: Annotated[str | None, Field(title="Room Name")]
+    board: Annotated[
+        Literal["none", "self_catering", "breakfast", "half", "full", "all_inclusive"]
+        | None,
+        Field(title="Board"),
+    ]
+    flights: Annotated[list[Flight], Field(min_length=2, title="Flights")]
+    total: Annotated[str, Field(pattern="^[1-9][0-9]*(\\.[0-9]+)?$", title="Total")]
+    currency: Annotated[Literal["GBP", "MXN"], Field(title="Currency")]
+    price_basis: Annotated[Literal["party_package"], Field(title="Price Basis")]
+    tax_basis: Annotated[str, Field(title="Tax Basis")]
+    refundable: Annotated[bool | None, Field(title="Refundable")]
+    comparison_gaps: Annotated[list[str], Field(title="Comparison Gaps")]
+    price_review: Annotated[str | None, Field(title="Price Review")] = None
+
+
+class QuoteResponse(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    request_id: Annotated[str, Field(title="Request Id")]
+    billing: Billing | None
+    truncated: Annotated[bool, Field(title="Truncated")]
+    client_reference: Annotated[str | None, Field(title="Client Reference")]
+    status: Annotated[Literal["offers", "unknown"], Field(title="Status")]
+    offers: Annotated[list[PublicObservation], Field(title="Offers")]
+    complete: Annotated[Literal[False], Field(title="Complete")]
+    cached: Annotated[bool | None, Field(title="Cached")]
+    coverage: Coverage | None
+    reason: Annotated[str | None, Field(title="Reason")]
+    retry_after_s: Annotated[int | None, Field(title="Retry After S")]
 
 
 class ChatResponse(BaseModel):

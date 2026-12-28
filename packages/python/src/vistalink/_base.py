@@ -178,6 +178,19 @@ def search(body: Body) -> Spec:
     return Spec("POST", "/v2/search", {200: model(m.SearchResponse)}, json=dump(body))
 
 
+def package_providers() -> Spec:
+    return Spec("GET", "/v2/packages/providers", {200: model(m.Catalogue)})
+
+
+def package_validate(body: Body) -> Spec:
+    return Spec("POST", "/v2/packages/validate", {200: model(m.Validation)}, json=dump(body))
+
+
+def package_quotes(body: Body, idempotency_key: str | None) -> Spec:
+    return Spec("POST", "/v2/packages/quotes", {200: model(m.QuoteResponse)}, json=dump(body),
+                idempotency_key=_idem(idempotency_key))
+
+
 def rates(body: Body, idempotency_key: str | None) -> Spec:
     payload = dump(body)
     live = payload.get("freshness") == "live"

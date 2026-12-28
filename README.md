@@ -1,7 +1,8 @@
 # VistaLink API v2 SDKs and CLI
 
-Client libraries and a command line for the VistaLink hotel API v2. All three
-are generated from one OpenAPI document, `spec/openapi.v2.json`.
+Client libraries and a command line for the VistaLink hotel API v2. The normal
+source is `spec/openapi.v2.json`. This branch adds an opt-in package preview
+overlay that can be merged into a temporary copy for generation.
 
 Official SDKs for the VistaLink hotel API v2 (https://api.vistalink.com/v2):
 TypeScript (`@vistalink/api`), Python (`vistalink`) and the `vistalink` CLI.
@@ -18,13 +19,14 @@ published from this repository. Docs: https://vistalink.com/developers/docs.
 ```
 spec/
   openapi.v2.json        the API's published OpenAPI document (https://api.vistalink.com/v2/openapi.json)
+  previews/              small OpenAPI overlays used only by preview SDK branches
 packages/
   typescript/            @vistalink/api: openapi-typescript types + thin openapi-fetch client (ESM+CJS, Node 20+, browsers)
   python/                vistalink: datamodel-code-generator pydantic models + thin httpx client (sync + async)
   cli/                   @vistalink/cli: `vistalink` command on commander, built on @vistalink/api
   vistalink-unscoped/    vistalink (npm): the unscoped name, blocked by npm for now; its `vistalink` bin runs @vistalink/cli
 scripts/
-  regenerate.sh          regenerate all three from spec/openapi.v2.json (`--test` also builds and tests)
+  regenerate.sh          regenerate all three from the published spec or package preview (`--test` builds and tests)
   sync_versions.py       SDK versions follow the spec's info.version, or VERSION_PIN (see Versioning)
   VERSION_PIN            0.0.1 while the names are being reserved
   reserve.sh             prints (never runs) the name-reservation publish commands
@@ -52,8 +54,9 @@ PyPI `vistalink` were reserved at 0.0.1; the unscoped npm `vistalink` still
 - Bearer auth: `Authorization: Bearer vl_live_…` or `vl_test_…`.
 - An `Idempotency-Key` is generated for the POSTs that create jobs or
   bookings: `/v2/bookings`, `/v2/rates/batch`, `/v2/rooms/reconcile`, and
-  `/v2/rates` when `freshness: "live"`. The caller can override it, and
-  retries resend the same key.
+  `/v2/rates` when `freshness: "live"`. The package preview's
+  `/v2/packages/quotes` also always sends a key. The caller can override it,
+  and retries resend the same key.
 - Free test keys can try live direct rates through `/v2/rates` for one stay,
   with up to 10 submitted hotel inputs per job and 30 per workspace per UTC
   day. The daily count includes repeated, unresolved and alias inputs, while
@@ -81,6 +84,7 @@ PyPI `vistalink` were reserved at 0.0.1; the unscoped npm `vistalink` still
 corepack enable                 # pnpm 10 via packageManager
 pnpm install
 scripts/regenerate.sh --test    # generate, typecheck, build, test (TS, CLI, Python)
+scripts/regenerate.sh --package-preview --test  # reproducibly generate/test package API preview support
 ```
 
 Individually: `pnpm --filter @vistalink/api test`, `pnpm --filter @vistalink/cli test`,
@@ -93,6 +97,13 @@ workflow does the same and opens a pull request when it changes:
 curl -fsSL https://api.vistalink.com/v2/openapi.json -o spec/openapi.v2.json
 scripts/regenerate.sh --test
 ```
+
+This branch includes the package-shopping preview. Regenerate its SDK surfaces
+with `scripts/regenerate.sh --package-preview --test`. That command merges
+`spec/previews/package-shopping.overlay.json` into a temporary copy of the
+published spec, preserves package versions and leaves `spec/openapi.v2.json`
+unchanged. Package access is controlled by the preview API server. Use the
+preview base URL and key, and do not publish this branch before the API release.
 
 ## Versioning
 

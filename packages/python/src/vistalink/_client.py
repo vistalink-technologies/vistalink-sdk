@@ -25,7 +25,7 @@ class VistaLink:
         *,
         base_url: str = b.DEFAULT_BASE_URL,
         max_retries: int = 3,
-        timeout: float = 60.0,
+        timeout: float | None = None,
         headers: Mapping[str, str] | None = None,
         http_client: httpx.Client | None = None,
         sleep: Callable[[float], None] = time.sleep,
@@ -34,8 +34,9 @@ class VistaLink:
         self.openapi_url = f"{self.base_url}/v2/openapi.json"
         self._retry = RetryConfig(max_retries=max_retries)
         self._sleep = sleep
+        self._explicit_timeout = timeout
         self._owns_client = http_client is None
-        self._http = http_client or httpx.Client(timeout=timeout)
+        self._http = http_client or httpx.Client(timeout=60.0 if timeout is None else timeout)
         self._headers = b.default_headers(api_key, headers)
         self.hotels = Hotels(self)
         self.search = Search(self)
@@ -47,6 +48,7 @@ class VistaLink:
         self.webhooks = Webhooks(self)
         self.chat = Chat(self)
         self.catalog = Catalog(self)
+        self.packages = Packages(self)
 
     def close(self) -> None:
         if self._owns_client:
@@ -63,10 +65,14 @@ class VistaLink:
         if spec.anonymous:
             headers.pop("Authorization", None)
         url = spec.path if spec.anonymous else self.base_url + spec.path
+        timeout = self._explicit_timeout
+        if timeout is None and self._owns_client and spec.method == "POST" and spec.path == "/v2/packages/quotes":
+            timeout = 150.0
+        request_options = {"timeout": timeout} if timeout is not None else {}
         for attempt in range(self._retry.max_retries + 1):
             last = attempt >= self._retry.max_retries
             try:
-                response = self._http.request(spec.method, url, json=spec.json, params=spec.params, headers=headers)
+                response = self._http.request(spec.method, url, json=spec.json, params=spec.params, headers=headers, **request_options)
             except httpx.TimeoutException as exc:
                 if spec.repeatable and not last:
                     self._sleep(backoff_delay(attempt, self._retry, None))
@@ -220,6 +226,22 @@ class Search(_Resource):
             page = self.run({**payload, "search_id": page.search_id or payload.get("search_id"), "cursor": page.next_cursor})
             n += 1
             yield page
+
+
+class Packages(_Resource):
+    """Package shopping preview. Access is controlled by the API key and server."""
+
+    def providers(self) -> m.Catalogue:
+        """List provider input rules and this key's access."""
+        return self._c._send(b.package_providers())
+
+    def validate(self, body: b.Body) -> m.Validation:
+        """Validate eligibility and maximum charge without contacting a supplier."""
+        return self._c._send(b.package_validate(body))
+
+    def quotes(self, body: b.Body, *, idempotency_key: str | None = None) -> m.QuoteResponse:
+        """Observe package offers. Supply and persist a key to resume after a process restart."""
+        return self._c._send(b.package_quotes(body, idempotency_key))
 
 
 class Rates(_Resource):

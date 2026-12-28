@@ -20,6 +20,7 @@ export {
   WebhooksResource,
   ChatResource,
   CatalogResource,
+  PackagesResource,
 } from "./client.js";
 export type {
   VistaLinkOptions,
