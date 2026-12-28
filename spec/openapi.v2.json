@@ -3,7 +3,7 @@
   "info": {
     "title": "VistaLink API",
     "description": "VistaLink hotel API v2, over a catalogue of 800,000 hotels worldwide. Authenticate with `Authorization: Bearer vl_live_…` (or `vl_test_…`). Money is a decimal string with a sibling ISO 4217 `currency`. Every response carries `request_id` and `billing` (null when free); errors are `{error: {code, message, request_id, details?}}`. Rate-limit headers `X-RateLimit-Limit/Remaining/Reset`, credit header `X-Credit-Remaining` (USD). Calls that return hotel data also carry the daily distinct-hotel allowance, `X-Hotel-Quota-Limit/Remaining/Reset` (absent on plans without one).",
-    "version": "2.13.1",
+    "version": "2.13.2",
     "summary": "Hotel resolution, search, content, rates, room reconciliation, booking and email quotes.",
     "contact": {
       "name": "VistaLink",
@@ -6742,8 +6742,8 @@
           "version": {
             "type": "string",
             "title": "Version",
-            "description": "API version, `2.13.1`; the OpenAPI document's `info.version`.",
-            "default": "2.13.1"
+            "description": "API version, `2.13.2`; the OpenAPI document's `info.version`.",
+            "default": "2.13.2"
           },
           "checks": {
             "additionalProperties": {
@@ -6783,7 +6783,7 @@
             },
             "request_id": "req_8f2c1a9b3d4e5f60",
             "status": "ok",
-            "version": "2.13.1"
+            "version": "2.13.2"
           }
         ]
       },

@@ -20,7 +20,7 @@ export interface Operation {
   scope: string | null;
   public: boolean;
 }
-export const SPEC_VERSION = "2.13.1";
+export const SPEC_VERSION = "2.13.2";
 export const OPERATIONS: Operation[] = [
   {
     "key": "POST /v2/hotels/resolve",
