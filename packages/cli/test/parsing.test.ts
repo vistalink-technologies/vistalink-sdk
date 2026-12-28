@@ -136,6 +136,68 @@ describe("commands → requests", () => {
     expect(h.sent[1].headers.get("idempotency-key")).toBe("k1");
   });
 
+  it("rates get sends the Expedia live body and preserves returned offer fields", async () => {
+    const result = {
+      request_id: "req_expedia",
+      billing: null,
+      results: [{
+        hotel_id: H1,
+        input: 0,
+        status: "observed",
+        channel: "expedia",
+        rooms: [{
+          room_id: "22222222-2222-4222-8222-222222222222",
+          name: "Superior Room",
+          listing_key: "expedia_room:000172",
+          offers: [{
+            offer_id: "off_t3c8e1a9b4f2d7e6a5c0b",
+            channel: "expedia",
+            listing_key: "expedia_room:000172",
+            total: "486.00",
+            currency: "EUR",
+            rate_plan_code: "FLEXBB",
+            payment: null,
+            board: null,
+            tax_total: null,
+            fee_total: null,
+          }],
+        }],
+      }],
+    };
+    const h = harness((req) => req.url.pathname === "/v2/rates"
+      ? { status: 202, body: JOB("queued") }
+      : { status: 200, body: JOB("succeeded", { result }) });
+    expect(await h.run([
+      "rates", "get",
+      "--hotels", H1,
+      "--stay", '{"check_in":"2027-04-20","check_out":"2027-04-22","rooms":[{"adults":2,"children_ages":[]}]}',
+      "--channel", "expedia",
+      "--freshness", "live",
+      "--currency", "EUR",
+      "--json",
+    ])).toBe(0);
+    expect(h.sent[0].body).toEqual({
+      hotels: [H1],
+      stay: { check_in: "2027-04-20", check_out: "2027-04-22", rooms: [{ adults: 2, children_ages: [] }] },
+      channel: "expedia",
+      freshness: "live",
+      currency: "EUR",
+    });
+    expect(h.sent[0].headers.get("idempotency-key")).toMatch(/^[0-9a-f-]{32,36}$/);
+    expect(h.sent[1].url.pathname).toBe("/v2/jobs/job_1");
+    const observed = JSON.parse(h.out).results[0];
+    expect(observed.channel).toBe("expedia");
+    expect(observed.rooms[0].offers[0]).toMatchObject({
+      offer_id: "off_t3c8e1a9b4f2d7e6a5c0b",
+      listing_key: "expedia_room:000172",
+      rate_plan_code: "FLEXBB",
+      payment: null,
+      board: null,
+      tax_total: null,
+      fee_total: null,
+    });
+  });
+
   it("rates batch --file waits and downloads the NDJSON", async () => {
     const ndjson = `{"hotel_id":"${H1}","status":"observed"}\n{"hotel_id":"${H2}","status":"unknown"}\n`;
     const h = harness(

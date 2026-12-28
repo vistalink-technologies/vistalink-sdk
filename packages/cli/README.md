@@ -66,7 +66,7 @@ the CLI.
 |---|---|---|
 | `hotels` | `resolve`, `get <hotel_id>` | `resolve <url\|name…> [--city --country]` |
 | `search` | `run` | `search "<query>" [--city --country --check-in --check-out --adults --budget-min --budget-max --min-stars --amenities]` |
-| `rates` | `get`, `batch` | `rates <ids\|urls…> --check-in --check-out [--live] [--channel direct\|third_party]`; `rates batch --file hotels.txt --check-in --check-out [--out r.ndjson]` waits and streams the NDJSON (signed `result_url`, else `GET /v2/jobs/{id}/result`) |
+| `rates` | `get`, `batch` | `rates <ids\|urls…> --check-in --check-out [--live] [--channel direct\|third_party\|expedia]`; `rates batch --file hotels.txt --check-in --check-out [--out r.ndjson]` waits and streams the NDJSON (signed `result_url`, else `GET /v2/jobs/{id}/result`) |
 | `rooms` | `reconcile` | `--hotel <id> --source booking_url=… --source website_url=… [--supplied rooms.json]`, waits for the job |
 | `bookings` | `create`, `get <id>`, `cancel <id>` | `create --payment-mode checkout\|handoff\|external [--return-url]`; `create --wait` polls until the guest has to act (prints the checkout, handoff or external link as `next`) or the booking is final (`confirmed`, `failed`, `expired`, `canceled`) |
 | `quotes` | `create`, `get <id>`, `cancel <id>`, `accept <id> <offer_id>` | `create --hotel-id … --stay @stay.json [--price-to-beat auto\|'{"total":"250.00","currency":"EUR"}'] [--sandbox-outcome offer]`; `accept … --guest @guest.json` sends one intro email to the hotel |
@@ -104,6 +104,30 @@ offer returned.
 Free test keys cannot use live `rates batch`, the `third_party` channel or a
 live refresh through hotel detail. Build or higher is required for live
 batch rates.
+
+## Hotel-only Expedia preview
+
+Expedia is available only on a live Scale or Enterprise key with `rates` scope
+and unrestricted inventory. Supply one approved VistaLink hotel UUID, a single
+room with two adults and no children, EUR, and a 1–28 night stay with checkout
+within 500 days of UTC today. Use the `expedia` channel with `--live`. Cached
+and batch Expedia requests are excluded, and Expedia offers cannot be booked
+through VistaLink. The SDK test suite uses mocked replies and never contacts
+Expedia.
+
+After generating the SDK preview with `scripts/regenerate.sh --sdk-preview
+--test`, use the CLI against a controlled preview API with recorded supplier
+replies:
+
+```bash
+vistalink --base-url "$PREVIEW_API_ORIGIN" rates "$EXPEDIA_HOTEL_ID" \
+  --check-in 2027-04-20 --check-out 2027-04-22 \
+  --channel expedia --currency EUR --live --timeout 180 --json \
+  --idempotency-key "$EXPEDIA_PREVIEW_IDEMPOTENCY_KEY"
+```
+
+The convenience command waits for the `rates.live` job and prints its result.
+Keep the request body and idempotency key together when retrying.
 
 When the daily Free allowance is exhausted, the API returns `rate_limited`
 with `details.remaining` and `details.resets_at`. The CLI surfaces that

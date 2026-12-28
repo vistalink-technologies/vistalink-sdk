@@ -35,6 +35,8 @@ export type {
   JobStatus,
   Booking,
   BookingStatus,
+  RatesResponse,
+  ExpediaRatesRequest,
   BookingNextStep,
   PaymentMode,
   HotelDetailQuery,

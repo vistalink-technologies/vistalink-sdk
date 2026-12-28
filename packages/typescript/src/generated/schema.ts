@@ -75,7 +75,7 @@ export interface paths {
         put?: never;
         /**
          * Rates for a stay
-         * @description Needs the `rates` scope. `freshness: cached` is synchronous and bills `rates.direct.cached` for each hotel that comes back `observed`, or `stale` within `max_age_hours`; `freshness: live` answers 202 with a `rates.live` job and bills `rates.direct.live` for each distinct hotel with an available, positive-priced offer returned. Build or higher is required, except a Free test key can try the direct channel with up to 10 submitted hotel inputs per job and 30 per workspace per UTC day. Trial requests use normal credit and billing; a repeated input counts again, but an Idempotency-Key replay does not. Over the daily trial cap: 429 `rate_limited`, `details.reason: free_live_daily_cap`; if the quota store is unavailable: 503 `unavailable`, `details.reason: trial_quota_unavailable`. `channel: third_party` is Enterprise-only (403 `forbidden`, `details.reason: enterprise_only` otherwise). Honours `Idempotency-Key` when it creates a job. The 202 carries `Retry-After`; read the job with `GET /v2/jobs/{job_id}?wait=25` to get the result in one request instead of polling.
+         * @description Needs the `rates` scope. `freshness: cached` is synchronous and bills `rates.direct.cached` for each hotel that comes back `observed`, or `stale` within `max_age_hours`; `freshness: live` answers 202 with a `rates.live` job and bills `rates.direct.live` for each distinct hotel with an available, positive-priced offer returned. Build or higher is required, except a Free test key can try the direct channel with up to 10 submitted hotel inputs per job and 30 per workspace per UTC day. Trial requests use normal credit and billing; a repeated input counts again, but an Idempotency-Key replay does not. Over the daily trial cap: 429 `rate_limited`, `details.reason: free_live_daily_cap`; if the quota store is unavailable: 503 `unavailable`, `details.reason: trial_quota_unavailable`. `channel: third_party` is Enterprise-only (403 `forbidden`, `details.reason: enterprise_only` otherwise). Honours `Idempotency-Key` when it creates a job. The 202 carries `Retry-After`; read the job with `GET /v2/jobs/{job_id}?wait=25` to get the result in one request instead of polling. Expedia hotel observations require a live Scale or Enterprise key with unrestricted inventory, one approved hotel UUID, EUR, two adults in one room and 1–28 nights. Checkout must be within 500 days of UTC today. Expedia offers cannot be booked.
          */
         post: operations["getRates"];
         delete?: never;
@@ -3802,12 +3802,12 @@ export interface components {
         Offer: {
             /**
              * Offer Id
-             * @description Offer id, `off_t` plus 20 hex characters, specific to your account; book it with `POST /v2/bookings` within 30 minutes of receiving it.
+             * @description Account-specific offer ID. Expedia observations cannot be used with POST /v2/bookings. For bookable channels submit the ID within 30 minutes.
              */
             offer_id: string;
             /**
              * Channel
-             * @description Where the price was observed: `direct` for the hotel's own booking engine, `third_party` for the Enterprise third-party channel.
+             * @description Where the price was observed: `direct` for the hotel's own booking engine, `third_party` for the Enterprise third-party channel. Expedia is a hotel-only observation.
              * @enum {string}
              */
             channel: "direct" | "third_party" | "expedia";
@@ -3843,7 +3843,7 @@ export interface components {
             rate_plan_code?: string | null;
             /**
              * Total
-             * @description What the guest pays for the whole stay and the whole party, a decimal string in `currency`. It includes every tax and mandatory fee whose amount the source states; anything listed in `excluded_charges` is not in it. `"0"` when sold out.
+             * @description What the guest pays for the whole stay and the whole party, a decimal string in `currency`. It includes every tax and mandatory fee whose amount the source states; anything listed in `excluded_charges` is not in it. `"0"` when sold out. Expedia returns the displayed stay total. Tax and fee coverage may be incomplete.
              */
             total: string;
             /**
@@ -5011,9 +5011,9 @@ export interface components {
             reason_detail?: ("not_found" | "ambiguous_website" | "unparseable_booking_url" | "unparseable_website_url" | "unparseable_expedia_url" | "invalid_hotel_id" | "expedia_not_ingested" | "not_indexed" | "engine_not_supported" | "engine_identity_not_enabled" | "engine_identity_not_bound" | "engine_identity_ambiguous" | "engine_identity_limit" | "engine_identity_unavailable" | "engine_chain_code_required" | "ambiguous_name" | "ambiguous_booking_hotel_id" | "unparseable_booking_hotel_id" | "sold_out" | "member_only" | "limit" | "min_stay" | "engine_blocked" | "engine_timeout" | "engine_failed" | "engine_not_live_enabled" | "not_observed" | "party_not_supported" | "live_unavailable" | "live_budget_exhausted" | "no_offers_returned" | "offers_unusable" | "concurrent_check_no_price" | "channel_not_enabled" | "no_engine" | "engine_disabled" | "engine_not_live" | "hotel_not_mapped") | null;
             /**
              * Channel
-             * @description The channel read, as requested.
+             * @description The channel read, as requested. Expedia is observation-only. Use one canonical hotel UUID, live EUR, two adults in one room, 1–28 nights.
              */
-            channel?: ("direct" | "third_party") | null;
+            channel?: ("direct" | "third_party" | "expedia") | null;
             /**
              * Engine
              * @description Code of the hotel's booking engine on the direct channel; null on the third-party channel and when unknown.
@@ -5164,11 +5164,11 @@ export interface components {
             stay: components["schemas"]["Stay"];
             /**
              * Channel
-             * @description `direct` (the hotel's own booking engine, the default) or `third_party` (Enterprise only).
+             * @description `direct` (the hotel's own booking engine, the default) or `third_party` (Enterprise only). Expedia is observation-only. Use one canonical hotel UUID, live EUR, two adults in one room, 1–28 nights.
              * @default direct
              * @enum {string}
              */
-            channel?: "direct" | "third_party";
+            channel?: "direct" | "third_party" | "expedia";
             /**
              * Freshness
              * @description `cached` answers now from stored prices; `live` reads the booking engines and answers 202 with a job (Build plan or higher, or a Free test key for up to 10 direct hotel inputs per job and 30 submitted rows per workspace per UTC day). Stored direct prices exist for one party only: 2 adults in 1 room, no children. Any other party reads `unknown` on `cached` unless a live read priced it recently, so use `live` for it. Stored prices are refreshed at most once a day; see `observed_at`.

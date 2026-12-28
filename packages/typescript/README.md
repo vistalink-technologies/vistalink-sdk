@@ -81,6 +81,45 @@ if (validation.access === "available") {
 The TypeScript client generates a key when one is omitted. Pass a persisted
 `idempotencyKey` to reuse it across separate process runs.
 
+## Hotel-only Expedia preview
+
+Expedia uses the existing `POST /v2/rates` live-job workflow. It requires a
+live Scale or Enterprise key with `rates` scope and unrestricted inventory,
+plus one approved VistaLink hotel UUID. Use one room with two adults and no
+children, 1–28 nights, checkout within 500 days of UTC today, EUR and
+`channel: "expedia"`. Cached and batch requests are excluded. The resulting
+offers are observations and cannot be booked through VistaLink.
+
+Regenerate this branch's preview types with
+`scripts/regenerate.sh --sdk-preview --test`. Against a controlled preview API
+with recorded supplier replies, an end-to-end client call follows the usual
+live-job flow:
+
+```ts
+import { VistaLink, type RatesResponse } from "@vistalink/api";
+
+const preview = new VistaLink({
+  apiKey: process.env.VISTALINK_API_KEY,
+  baseUrl: process.env.PREVIEW_API_ORIGIN,
+});
+const job = await preview.rates.live({
+  hotels: ["11111111-1111-4111-8111-111111111111"],
+  channel: "expedia",
+  currency: "EUR",
+  stay: {
+    check_in: "2027-04-20",
+    check_out: "2027-04-22",
+    rooms: [{ adults: 2, children_ages: [] }],
+  },
+}, { idempotencyKey: process.env.EXPEDIA_PREVIEW_IDEMPOTENCY_KEY });
+const finished = await preview.jobs.wait(job.job_id, { timeoutMs: 180_000 });
+const result = finished.result as RatesResponse | null;
+console.log(result?.results[0]?.rooms);
+```
+
+The SDK tests use mocked HTTP replies and never contact Expedia. Keep the
+request body and idempotency key together when retrying a preview call.
+
 ## 1. Resolve identifiers to hotel ids (free)
 
 ```ts

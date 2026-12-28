@@ -13,6 +13,25 @@ export type Job = S["Job"];
 export type JobStatus = Job["status"];
 export type Booking = S["Booking"];
 export type BookingStatus = Booking["status"];
+/** Rates results include the Expedia observation channel in this preview. */
+export type RatesResponse = Omit<S["RatesResponse"], "results"> & {
+  results: Array<Omit<S["RateResult"], "channel"> & {
+    channel: S["RateResult"]["channel"] | "expedia" | null;
+  }>;
+};
+type StandardRatesRequest = Omit<S["RatesRequest"], "channel"> & {
+  channel?: Exclude<NonNullable<S["RatesRequest"]["channel"]>, "expedia">;
+};
+/** Expedia is available only for one canonical hotel, a live EUR stay, 2 adults and one room. */
+export type ExpediaRatesRequest = Omit<S["RatesRequest"], "hotels" | "channel" | "freshness" | "currency" | "stay"> & {
+  hotels: [string];
+  channel: "expedia";
+  freshness: "live";
+  currency: "EUR";
+  stay: Omit<S["Stay"], "rooms"> & {
+    rooms: [S["RoomOccupancy"] & { adults: 2; children_ages: [] }];
+  };
+};
 export type PaymentMode = S["Payment"]["mode"];
 export type Quote = S["Quote"];
 export type QuoteStatus = Quote["status"];
@@ -424,21 +443,30 @@ export class SearchResource extends Resource {
 
 export class RatesResource extends Resource {
   /** `POST /v2/rates` as sent: cached → `RatesResponse` (200), live → `Job` (202). Use `isJob()` to narrow. */
-  get(body: S["RatesRequest"], opts?: IdempotentRequestOptions): Promise<S["RatesResponse"] | Job> {
+  get(body: StandardRatesRequest | ExpediaRatesRequest, opts?: IdempotentRequestOptions): Promise<RatesResponse | Job> {
     const live = body.freshness === "live" || opts?.idempotencyKey !== undefined;
     const params = live ? this.vl._idemParams(opts) : undefined;
-    return this.vl._unwrap(this.vl.raw.POST("/v2/rates", { body, params, signal: opts?.signal, headers: opts?.headers }));
+    const request = this.vl.raw.POST("/v2/rates", {
+      body: body as S["RatesRequest"],
+      params,
+      signal: opts?.signal,
+      headers: opts?.headers,
+    }) as Promise<FetchResult<RatesResponse | Job>>;
+    return this.vl._unwrap(request);
   }
 
   /** Cached rates, sync. Billed per hotel `observed` (or `stale` within `max_age_hours`). */
-  async cached(body: Omit<S["RatesRequest"], "freshness">, opts?: RequestOptions): Promise<S["RatesResponse"]> {
+  async cached(body: Omit<StandardRatesRequest, "freshness">, opts?: RequestOptions): Promise<RatesResponse> {
     const r = await this.get({ ...body, freshness: "cached" }, opts);
     if (isJob(r)) throw new VistaLinkError({ code: "invalid_response", message: "Expected cached rates, got a job", status: 202 });
     return r;
   }
 
   /** Live rates: starts a `rates.live` job (202). Wait with `jobs.wait(job.job_id)`. */
-  async live(body: Omit<S["RatesRequest"], "freshness">, opts?: IdempotentRequestOptions): Promise<Job> {
+  async live(
+    body: Omit<StandardRatesRequest, "freshness"> | Omit<ExpediaRatesRequest, "freshness">,
+    opts?: IdempotentRequestOptions,
+  ): Promise<Job> {
     const r = await this.get({ ...body, freshness: "live" }, opts);
     if (!isJob(r)) throw new VistaLinkError({ code: "invalid_response", message: "Expected a job for live rates", status: 200 });
     return r;

@@ -6,7 +6,8 @@
 #   scripts/regenerate.sh            # generate only
 #   scripts/regenerate.sh --test     # generate, build, typecheck, test
 #   scripts/regenerate.sh --spec PATH [--test]  # generate against an alternate document
-#   scripts/regenerate.sh --package-preview [--test]  # use the checked-in package overlay
+#   scripts/regenerate.sh --sdk-preview [--test]      # use package + Expedia preview overlays
+#   scripts/regenerate.sh --package-preview [--test]  # compatibility alias for --sdk-preview
 #
 # Needs: node 20+ with corepack/pnpm, python 3.10+ and uv (or a ready
 # packages/python/.venv with the dev extra).
@@ -17,10 +18,10 @@ cd "$ROOT"
 SPEC="spec/openapi.v2.json"
 CUSTOM_SPEC=0
 PREVIEW_SPEC_TMP=""
-if [ "${1:-}" = "--package-preview" ]; then
+if [ "${1:-}" = "--sdk-preview" ] || [ "${1:-}" = "--package-preview" ]; then
   shift
   CUSTOM_SPEC=1
-  PREVIEW_SPEC_TMP="$(mktemp -t vistalink-package-preview)"
+  PREVIEW_SPEC_TMP="$(mktemp -t vistalink-sdk-preview)"
   cleanup_preview_spec() {
     python3 -c 'from pathlib import Path; import sys; Path(sys.argv[1]).unlink(missing_ok=True)' "$PREVIEW_SPEC_TMP"
   }
@@ -44,7 +45,7 @@ python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["openapi"]
 if [ "$CUSTOM_SPEC" = 0 ]; then
   python3 scripts/sync_versions.py
 else
-  echo "using preview spec; preserving package versions"
+  echo "using SDK preview spec; preserving package versions"
 fi
 
 pnpm install --frozen-lockfile >/dev/null

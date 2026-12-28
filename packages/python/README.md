@@ -84,6 +84,49 @@ with VistaLink(
         )
 ```
 
+## Hotel-only Expedia preview
+
+Expedia uses the existing `POST /v2/rates` live-job workflow. It requires a
+live Scale or Enterprise key with `rates` scope and unrestricted inventory,
+plus one approved VistaLink hotel UUID. Use one room with two adults and no
+children, 1–28 nights, checkout within 500 days of UTC today, EUR and
+`channel="expedia"`. Cached and batch requests are excluded. Expedia offers
+are observations and cannot be booked through VistaLink.
+
+Regenerate both preview surfaces with `scripts/regenerate.sh --sdk-preview
+--test`. With the API configured for recorded supplier replies, the client can
+submit and poll an Expedia live job as follows:
+
+```python
+from vistalink import models
+
+request = models.RatesRequest(
+    hotels=["11111111-1111-4111-8111-111111111111"],
+    channel="expedia",
+    currency="EUR",
+    stay={
+        "check_in": "2027-04-20",
+        "check_out": "2027-04-22",
+        "rooms": [{"adults": 2, "children_ages": []}],
+    },
+)
+with VistaLink(
+    api_key=os.environ["VISTALINK_API_KEY"],
+    base_url=os.environ["PREVIEW_API_ORIGIN"],
+    timeout=180.0,
+) as preview:
+    job = preview.rates.live(
+        request,
+        idempotency_key=os.environ["EXPEDIA_PREVIEW_IDEMPOTENCY_KEY"],
+    )
+    finished = preview.jobs.wait(job.job_id, timeout=180.0)
+    rates = models.RatesResponse.model_validate(finished.result)
+    print(rates.results[0].rooms)
+```
+
+The SDK tests use mocked HTTP replies and do not contact Expedia. Keep the
+request body and idempotency key together when retrying a preview call.
+
 ## 1. Resolve identifiers (free)
 
 ```python

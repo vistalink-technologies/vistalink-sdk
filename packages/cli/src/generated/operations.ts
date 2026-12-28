@@ -241,7 +241,7 @@ export const OPERATIONS: Operation[] = [
         "name": "channel",
         "kind": "string",
         "required": false,
-        "description": "`direct` (the hotel's own booking engine, the default) or `third_party` (Enterprise only)."
+        "description": "`direct` (the hotel's own booking engine, the default) or `third_party` (Enterprise only). Expedia is observation-only. Use one canonical hotel UUID, live EUR, two adults in one room, 1–28 nights."
       },
       {
         "name": "freshness",

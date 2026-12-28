@@ -52,6 +52,94 @@ def test_packages_preview_routes_and_required_idempotency(vl):
     assert quotes.calls.last.request.headers["idempotency-key"] == "saved-search-1"
 
 
+def test_expedia_live_request_and_job_result_deserialization(vl):
+    hotel_id = "11111111-1111-4111-8111-111111111111"
+    room_id = "22222222-2222-4222-8222-222222222222"
+    request = models.RatesRequest(
+        hotels=[hotel_id],
+        channel="expedia",
+        freshness="live",
+        currency="EUR",
+        stay={
+            "check_in": "2027-04-20",
+            "check_out": "2027-04-22",
+            "rooms": [{"adults": 2, "children_ages": []}],
+        },
+    )
+    rates_result = {
+        "request_id": "req_expedia",
+        "billing": None,
+        "results": [{
+            "hotel_id": hotel_id,
+            "input": 0,
+            "status": "observed",
+            "channel": "expedia",
+            "engine": None,
+            "rooms": [{
+                "room_id": room_id,
+                "name": "Superior Room",
+                "listing_key": "expedia_room:000172",
+                "offers": [{
+                    "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
+                    "channel": "expedia",
+                    "listing_key": "expedia_room:000172",
+                    "total": "486.00",
+                    "currency": "EUR",
+                    "rate_plan_code": "FLEXBB",
+                    "payment": None,
+                    "board": None,
+                    "tax_total": None,
+                    "fee_total": None,
+                }],
+            }],
+        }],
+    }
+    rates = vl.router.post("/v2/rates").respond(
+        202,
+        json={
+            "job_id": "job_expedia1",
+            "kind": "rates.live",
+            "status": "queued",
+            "created_at": "2027-03-01T10:00:00Z",
+            "updated_at": "2027-03-01T10:00:00Z",
+        },
+    )
+    completed = vl.router.get("/v2/jobs/job_expedia1").respond(
+        200,
+        json=job("succeeded", result=rates_result),
+    )
+
+    started = vl.rates.live(request, idempotency_key="expedia-preview-1")
+    assert isinstance(started, models.Job)
+    assert started.job_id == "job_expedia1"
+    sent = body(rates.calls.last)
+    assert sent == {
+        "hotels": [hotel_id],
+        "channel": "expedia",
+        "freshness": "live",
+        "currency": "EUR",
+        "stay": {
+            "check_in": "2027-04-20",
+            "check_out": "2027-04-22",
+            "rooms": [{"adults": 2, "children_ages": []}],
+        },
+    }
+    assert rates.calls.last.request.headers["idempotency-key"] == "expedia-preview-1"
+
+    final_job = vl.jobs.get(started.job_id)
+    assert isinstance(final_job, models.Job)
+    decoded = models.RatesResponse.model_validate(final_job.result)
+    offer = decoded.results[0].rooms[0].offers[0]
+    assert decoded.results[0].channel == "expedia"
+    assert offer.channel == "expedia"
+    assert offer.offer_id == "off_t3c8e1a9b4f2d7e6a5c0b"
+    assert offer.listing_key == "expedia_room:000172"
+    assert offer.rate_plan_code == "FLEXBB"
+    assert offer.total == "486.00"
+    assert offer.payment is None and offer.board is None
+    assert offer.tax_total is None and offer.fee_total is None
+
+
 def test_models_are_accepted_as_bodies(vl):
     route = vl.router.post("/v2/search").respond(200, json={"request_id": "r", "search_id": "s", "status": "completed", "hotels": []})
     vl.search.run(models.SearchRequest(query="rome", limit=5))

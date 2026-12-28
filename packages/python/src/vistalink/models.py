@@ -1988,14 +1988,14 @@ class Offer(BaseModel):
     offer_id: Annotated[
         str,
         Field(
-            description="Offer id, `off_t` plus 20 hex characters, specific to your account; book it with `POST /v2/bookings` within 30 minutes of receiving it.",
+            description="Account-specific offer ID. Expedia observations cannot be used with POST /v2/bookings. For bookable channels submit the ID within 30 minutes.",
             title="Offer Id",
         ),
     ]
     channel: Annotated[
         Literal["direct", "third_party", "expedia"],
         Field(
-            description="Where the price was observed: `direct` for the hotel's own booking engine, `third_party` for the Enterprise third-party channel.",
+            description="Where the price was observed: `direct` for the hotel's own booking engine, `third_party` for the Enterprise third-party channel. Expedia is a hotel-only observation.",
             title="Channel",
         ),
     ]
@@ -2044,7 +2044,7 @@ class Offer(BaseModel):
     total: Annotated[
         str,
         Field(
-            description='What the guest pays for the whole stay and the whole party, a decimal string in `currency`. It includes every tax and mandatory fee whose amount the source states; anything listed in `excluded_charges` is not in it. `"0"` when sold out.',
+            description='What the guest pays for the whole stay and the whole party, a decimal string in `currency`. It includes every tax and mandatory fee whose amount the source states; anything listed in `excluded_charges` is not in it. `"0"` when sold out. Expedia returns the displayed stay total. Tax and fee coverage may be incomplete.',
             pattern="^-?\\d+(\\.\\d+)?$",
             title="Total",
         ),
@@ -5654,8 +5654,11 @@ class RateResult(BaseModel):
         ),
     ] = None
     channel: Annotated[
-        Literal["direct", "third_party"] | None,
-        Field(description="The channel read, as requested.", title="Channel"),
+        Literal["direct", "third_party", "expedia"] | None,
+        Field(
+            description="The channel read, as requested. Expedia is observation-only. Use one canonical hotel UUID, live EUR, two adults in one room, 1–28 nights.",
+            title="Channel",
+        ),
     ] = None
     engine: Annotated[
         str | None,
@@ -5773,9 +5776,9 @@ class RatesRequest(BaseModel):
     ]
     stay: Annotated[Stay, Field(description="The stay to price.")]
     channel: Annotated[
-        Literal["direct", "third_party"] | None,
+        Literal["direct", "third_party", "expedia"] | None,
         Field(
-            description="`direct` (the hotel's own booking engine, the default) or `third_party` (Enterprise only).",
+            description="`direct` (the hotel's own booking engine, the default) or `third_party` (Enterprise only). Expedia is observation-only. Use one canonical hotel UUID, live EUR, two adults in one room, 1–28 nights.",
             title="Channel",
         ),
     ] = "direct"
