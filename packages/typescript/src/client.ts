@@ -791,6 +791,13 @@ export class PackagesResource extends Resource {
     );
   }
 
+  /** `POST /v2/packages/coverage` — check one to 100 canonical hotel UUIDs without pricing. */
+  coverage(hotelIds: string[], opts?: RequestOptions): Promise<S["CoverageResponse"]> {
+    return this.vl._unwrap(
+      this.vl.raw.POST("/v2/packages/coverage", { body: { hotel_ids: hotelIds }, ...opts }) as Promise<FetchResult<S["CoverageResponse"]>>,
+    );
+  }
+
   /** `POST /v2/packages/validate` — validates eligibility without contacting a supplier. */
   validate(body: S["Trip"], opts?: RequestOptions): Promise<S["Validation"]> {
     return this.vl._unwrap(

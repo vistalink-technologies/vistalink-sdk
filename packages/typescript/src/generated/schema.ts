@@ -582,6 +582,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/packages/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check package mapping coverage for canonical hotel IDs */
+        post: operations["checkPackageCoverage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/packages/validate": {
         parameters: {
             query?: never;
@@ -7766,6 +7783,8 @@ export interface components {
             rooms: components["schemas"]["Room"][];
             /** Source Hotel Id */
             source_hotel_id: string;
+            /** Hotel Id */
+            hotel_id?: string | null;
             /** Hotel Name */
             hotel_name: string;
             /** Source Room Code */
@@ -7881,6 +7900,40 @@ export interface components {
                 [key: string]: number[];
             };
         };
+        /** CoverageRequest */
+        CoverageRequest: {
+            /** Hotel Ids */
+            hotel_ids: string[];
+        };
+        /** ProviderCoverage */
+        ProviderCoverage: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "mapped" | "unmapped" | "ambiguous";
+        };
+        /** HotelCoverage */
+        HotelCoverage: {
+            /**
+             * Hotel Id
+             * Format: uuid
+             */
+            hotel_id: string;
+            /** Providers */
+            providers: {
+                [key: string]: components["schemas"]["ProviderCoverage"];
+            };
+        };
+        /** CoverageResponse */
+        CoverageResponse: {
+            /** Request Id */
+            request_id: string;
+            /** Billing */
+            billing: null;
+            /** Results */
+            results: components["schemas"]["HotelCoverage"][];
+        };
         /**
          * Trip
          * @description One exact itinerary. Hotel references remain with the caller.
@@ -7910,6 +7963,8 @@ export interface components {
             currency: "GBP" | "MXN";
             /** Source Hotel Id */
             source_hotel_id?: string | null;
+            /** Hotel Id */
+            hotel_id?: string | null;
             /** Board */
             board?: ("none" | "self_catering" | "breakfast" | "half" | "full" | "all_inclusive") | null;
             /**
@@ -8102,6 +8157,10 @@ export type QuoteResponse = components['schemas']['QuoteResponse'];
 export type ReleasedSource = components['schemas']['ReleasedSource'];
 export type Room = components['schemas']['Room'];
 export type Source = components['schemas']['Source'];
+export type CoverageRequest = components['schemas']['CoverageRequest'];
+export type ProviderCoverage = components['schemas']['ProviderCoverage'];
+export type HotelCoverage = components['schemas']['HotelCoverage'];
+export type CoverageResponse = components['schemas']['CoverageResponse'];
 export type Trip = components['schemas']['Trip'];
 export type Validation = components['schemas']['Validation'];
 export type $defs = Record<string, never>;
@@ -10481,6 +10540,65 @@ export interface operations {
                 content?: never;
             };
             /** @description Request or hotel quota exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Package service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    checkPackageCoverage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoverageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverageResponse"];
+                };
+            };
+            /** @description Invalid hotel IDs */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing rates scope or package access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request quota exceeded */
             429: {
                 headers: {
                     [name: string]: unknown;

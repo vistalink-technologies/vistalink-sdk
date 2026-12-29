@@ -10,6 +10,7 @@ const trip = {
   rooms: [{ adults: 2, children_ages: [] }],
   currency: "GBP",
   max_hotels: 1,
+  hotel_id: "11111111-1111-4111-8111-111111111111",
   client_reference: "ada-preview-1",
 };
 
@@ -52,5 +53,31 @@ describe("packages CLI preview", () => {
     const h = harness([{ status: 200, body: { request_id: "r3" } }]);
     expect(await h.run(["packages", "quotes", "--data", JSON.stringify(trip), "--json"])).toBe(0);
     expect(h.sent[0].headers.get("idempotency-key")).toMatch(/^[0-9a-f-]{32,36}$/);
+  });
+
+  it("checks package coverage for canonical hotel IDs", async () => {
+    const hotelIds = [trip.hotel_id, "22222222-2222-4222-8222-222222222222"];
+    const h = harness([{ status: 200, body: {
+      request_id: "req_coverage", billing: null,
+      results: [
+        { hotel_id: hotelIds[0], providers: { easyjet: { status: "mapped" }, tui_uk: { status: "ambiguous" } } },
+        { hotel_id: hotelIds[1], providers: { easyjet: { status: "unmapped" } } },
+      ],
+    } }]);
+    expect(await h.run(["packages", "coverage", "--hotel-ids", hotelIds.join(","), "--json"])).toBe(0);
+    expect(h.sent[0].method).toBe("POST");
+    expect(h.sent[0].url.pathname).toBe("/v2/packages/coverage");
+    expect(h.sent[0].body).toEqual({ hotel_ids: hotelIds });
+    expect(JSON.parse(h.out).results[0].providers.tui_uk.status).toBe("ambiguous");
+  });
+
+  it("renders provider coverage as a table", async () => {
+    const h = harness([{ status: 200, body: {
+      request_id: "req_coverage", billing: null,
+      results: [{ hotel_id: trip.hotel_id, providers: { easyjet: { status: "mapped" } } }],
+    } }]);
+    expect(await h.run(["packages", "coverage", "--hotel-ids", trip.hotel_id])).toBe(0);
+    expect(h.out).toMatch(/HOTEL_ID\s+EASYJET/);
+    expect(h.out).toContain("mapped");
   });
 });

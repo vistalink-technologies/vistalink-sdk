@@ -239,6 +239,10 @@ class Packages(_Resource):
         """List provider input rules and this key's access."""
         return self._c._send(b.package_providers())
 
+    def coverage(self, hotel_ids: list[str]) -> m.CoverageResponse:
+        """Check reviewed package mappings for one to 100 canonical hotel IDs."""
+        return self._c._send(b.package_coverage(hotel_ids))
+
     def validate(self, body: b.Body) -> m.Validation:
         """Validate eligibility and maximum charge without contacting a supplier."""
         return self._c._send(b.package_validate(body))

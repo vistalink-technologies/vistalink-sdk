@@ -47,10 +47,15 @@ What the client does for you, same as the TypeScript SDK:
 
 ## Package shopping preview
 
-This branch exposes `packages.providers()`, `packages.validate()` and
-`packages.quotes()` on both `VistaLink` and `AsyncVistaLink`. Use the preview
+This branch exposes `packages.providers()`, `packages.coverage(hotel_ids)`,
+`packages.validate()` and `packages.quotes()` on both `VistaLink` and `AsyncVistaLink`. Use the preview
 API host and a key enabled by the API server. Production access is not enabled
 yet. Quote results are observations and cannot be booked.
+
+Coverage accepts one to 100 canonical hotel UUID strings and reports each
+eligible provider as `mapped`, `unmapped` or `ambiguous`. It does not request
+prices. For validation or quotes, name a property with `hotel_id` or
+`source_hotel_id`, never both, and set `max_hotels=1`.
 
 The preview search can take about 130 seconds. The clients use a 150-second
 per-request timeout on package quote calls when they manage the HTTP client.
@@ -68,6 +73,7 @@ trip = {
     "rooms": [{"adults": 2, "children_ages": []}],
     "currency": "GBP",
     "max_hotels": 1,
+    "hotel_id": "11111111-1111-4111-8111-111111111111",
 }
 
 with VistaLink(
@@ -76,12 +82,17 @@ with VistaLink(
     timeout=150.0,
 ) as preview:
     providers = preview.packages.providers()
+    coverage = preview.packages.coverage([
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222",
+    ])
     validation = preview.packages.validate(trip)
     if validation.access == "available":
         result = preview.packages.quotes(
             trip,
             idempotency_key=os.environ["PACKAGE_SEARCH_IDEMPOTENCY_KEY"],
         )
+    print(coverage.results)
 ```
 
 ## Hotel-only Expedia preview

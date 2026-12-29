@@ -650,6 +650,7 @@ describe("package shopping preview", () => {
     rooms: [{ adults: 2, children_ages: [] }],
     currency: "GBP" as const,
     max_hotels: 1,
+    hotel_id: "11111111-1111-4111-8111-111111111111",
     client_reference: "ada-preview-1",
   };
 
@@ -670,6 +671,67 @@ describe("package shopping preview", () => {
     expect(calls[1].body).toEqual(trip);
     expect(calls[2].body).toEqual(trip);
     expect(calls[2].headers.get("idempotency-key")).toBe("saved-search-1");
+  });
+
+  it("checks package coverage for up to 100 canonical hotel IDs", async () => {
+    const hotelIds = [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+    ];
+    const { vl, calls } = make([{
+      status: 200,
+      body: {
+        request_id: "req_coverage",
+        billing: null,
+        results: [{
+          hotel_id: hotelIds[0],
+          providers: { easyjet: { status: "mapped" }, tui_uk: { status: "ambiguous" } },
+        }, {
+          hotel_id: hotelIds[1],
+          providers: { easyjet: { status: "unmapped" } },
+        }],
+      },
+    }]);
+
+    const response = await vl.packages.coverage(hotelIds);
+
+    expect(new URL(calls[0].url).pathname).toBe("/v2/packages/coverage");
+    expect(calls[0].method).toBe("POST");
+    expect(calls[0].body).toEqual({ hotel_ids: hotelIds });
+    expect(response.billing).toBeNull();
+    expect(response.results[0].providers.easyjet?.status).toBe("mapped");
+    expect(response.results[0].providers.tui_uk?.status).toBe("ambiguous");
+    expect(response.results[1].providers.easyjet?.status).toBe("unmapped");
+  });
+
+  it("retains the canonical hotel ID returned on a package quote", async () => {
+    const hotelId = trip.hotel_id;
+    const { vl, calls } = make([{
+      status: 200,
+      body: {
+        request_id: "req_package", billing: null, truncated: false, client_reference: null,
+        status: "offers", complete: false, cached: null, coverage: null, reason: null, retry_after_s: null,
+        offers: [{
+          provider: "easyjet", offer_id: "off_t1234", observed_at: "2027-10-01T10:00:00Z",
+          origin: "LTN", destination: "BCN", departure_date: "2027-10-12", check_in: null,
+          return_date: "2027-10-19", nights: 7, rooms: [{ adults: 2, children_ages: [] }],
+          source_hotel_id: "hotel-1", hotel_id: hotelId, hotel_name: "Example Hotel",
+          source_room_code: null, room_name: null, board: null,
+          flights: [
+            { direction: "outbound", origin: "LTN", destination: "BCN", departure: "2027-10-12T07:00:00+01:00", arrival: "2027-10-12T10:00:00+02:00", flight_number: "EZ123" },
+            { direction: "inbound", origin: "BCN", destination: "LTN", departure: "2027-10-19T13:00:00+02:00", arrival: "2027-10-19T14:00:00+01:00", flight_number: "EZ124" },
+          ],
+          total: "500.00", currency: "GBP", price_basis: "party_package", tax_basis: "included",
+          refundable: null, comparison_gaps: [], price_review: null,
+        }],
+      },
+    }]);
+
+    const response = await vl.packages.quotes(trip, { idempotencyKey: "saved-package-1" });
+
+    expect(response.offers[0].hotel_id).toBe(hotelId);
+    expect(calls[0].body).toMatchObject({ hotel_id: hotelId, max_hotels: 1 });
+    expect(calls[0].body).not.toHaveProperty("source_hotel_id");
   });
 
   it("generates and reuses an Idempotency-Key for quotes on a retry", async () => {

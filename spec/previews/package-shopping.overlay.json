@@ -75,6 +75,55 @@
         "x-vistalink-cli": "vistalink packages providers"
       }
     },
+    "/v2/packages/coverage": {
+      "post": {
+        "tags": [
+          "Packages"
+        ],
+        "summary": "Check package mapping coverage for canonical hotel IDs",
+        "operationId": "checkPackageCoverage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoverageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid hotel IDs"
+          },
+          "401": {
+            "description": "Invalid API key"
+          },
+          "403": {
+            "description": "Missing rates scope or package access"
+          },
+          "429": {
+            "description": "Request quota exceeded"
+          },
+          "503": {
+            "description": "Package service unavailable"
+          }
+        },
+        "x-vistalink-kind": "sync",
+        "x-vistalink-scope": "rates",
+        "x-vistalink-cli": "vistalink packages coverage"
+      }
+    },
     "/v2/packages/validate": {
       "post": {
         "tags": [
@@ -512,6 +561,18 @@
             "pattern": "^\\S+$",
             "title": "Source Hotel Id"
           },
+          "hotel_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hotel Id"
+          },
           "hotel_name": {
             "type": "string",
             "title": "Hotel Name"
@@ -918,6 +979,92 @@
         ],
         "title": "Source"
       },
+      "CoverageRequest": {
+        "properties": {
+          "hotel_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "title": "Hotel Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hotel_ids"
+        ],
+        "title": "CoverageRequest"
+      },
+      "ProviderCoverage": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "mapped",
+              "unmapped",
+              "ambiguous"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "ProviderCoverage"
+      },
+      "HotelCoverage": {
+        "properties": {
+          "hotel_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Hotel Id"
+          },
+          "providers": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ProviderCoverage"
+            },
+            "title": "Providers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hotel_id",
+          "providers"
+        ],
+        "title": "HotelCoverage"
+      },
+      "CoverageResponse": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "billing": {
+            "type": "null",
+            "title": "Billing"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/HotelCoverage"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "billing",
+          "results"
+        ],
+        "title": "CoverageResponse"
+      },
       "Trip": {
         "properties": {
           "provider": {
@@ -989,6 +1136,18 @@
               }
             ],
             "title": "Source Hotel Id"
+          },
+          "hotel_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hotel Id"
           },
           "board": {
             "anyOf": [

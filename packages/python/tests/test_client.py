@@ -26,11 +26,13 @@ def test_auth_header_and_typed_response(vl):
 
 
 def test_packages_preview_routes_and_required_idempotency(vl):
+    hotel_id = "11111111-1111-4111-8111-111111111111"
     providers = vl.router.get("/v2/packages/providers").respond(200, json={
         "request_id": "r1", "billing": None, "providers": []})
     trip = {
         "provider": "easyjet", "origin": "LTN", "destination": "BCN", "departure_date": "2027-10-12",
         "nights": 7, "rooms": [{"adults": 2, "children_ages": []}], "currency": "GBP", "max_hotels": 1,
+        "hotel_id": hotel_id,
     }
     assert vl.packages.providers().request_id == "r1"
 
@@ -50,6 +52,63 @@ def test_packages_preview_routes_and_required_idempotency(vl):
     assert body(validation.calls.last) == trip
     assert body(quotes.calls.last) == trip
     assert quotes.calls.last.request.headers["idempotency-key"] == "saved-search-1"
+
+
+def test_packages_coverage_posts_canonical_hotel_ids_and_parses_provider_statuses(vl):
+    hotel_ids = [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222",
+    ]
+    route = vl.router.post("/v2/packages/coverage").respond(200, json={
+        "request_id": "req_coverage", "billing": None,
+        "results": [
+            {"hotel_id": hotel_ids[0], "providers": {"easyjet": {"status": "mapped"}, "tui_uk": {"status": "ambiguous"}}},
+            {"hotel_id": hotel_ids[1], "providers": {"easyjet": {"status": "unmapped"}}},
+        ],
+    })
+
+    response = vl.packages.coverage(hotel_ids)
+
+    assert isinstance(response, models.CoverageResponse)
+    assert response.billing is None
+    assert response.results[0].providers["easyjet"].status == "mapped"
+    assert response.results[0].providers["tui_uk"].status == "ambiguous"
+    assert response.results[1].providers["easyjet"].status == "unmapped"
+    assert body(route.calls.last) == {"hotel_ids": hotel_ids}
+
+
+def test_package_quote_response_keeps_canonical_hotel_id(vl):
+    hotel_id = "11111111-1111-4111-8111-111111111111"
+    route = vl.router.post("/v2/packages/quotes").respond(200, json={
+        "request_id": "req_package", "billing": None, "truncated": False,
+        "client_reference": None, "status": "offers", "complete": False,
+        "cached": None, "coverage": None, "reason": None, "retry_after_s": None,
+        "offers": [{
+            "provider": "easyjet", "offer_id": "off_t1234", "observed_at": "2027-10-01T10:00:00Z",
+            "origin": "LTN", "destination": "BCN", "departure_date": "2027-10-12", "check_in": None,
+            "return_date": "2027-10-19", "nights": 7,
+            "rooms": [{"adults": 2, "children_ages": []}], "source_hotel_id": "hotel-1",
+            "hotel_id": hotel_id, "hotel_name": "Example Hotel", "source_room_code": None,
+            "room_name": None, "board": None,
+            "flights": [
+                {"direction": "outbound", "origin": "LTN", "destination": "BCN", "departure": "2027-10-12T07:00:00+01:00", "arrival": "2027-10-12T10:00:00+02:00", "flight_number": "EZ123"},
+                {"direction": "inbound", "origin": "BCN", "destination": "LTN", "departure": "2027-10-19T13:00:00+02:00", "arrival": "2027-10-19T14:00:00+01:00", "flight_number": "EZ124"},
+            ],
+            "total": "500.00", "currency": "GBP", "price_basis": "party_package",
+            "tax_basis": "included", "refundable": None, "comparison_gaps": [], "price_review": None,
+        }],
+    })
+
+    response = vl.packages.quotes({
+        "provider": "easyjet", "origin": "LTN", "destination": "BCN", "departure_date": "2027-10-12",
+        "nights": 7, "rooms": [{"adults": 2, "children_ages": []}], "currency": "GBP",
+        "max_hotels": 1, "hotel_id": hotel_id,
+    }, idempotency_key="saved-package-1")
+
+    assert response.offers[0].hotel_id == hotel_id
+    assert body(route.calls.last)["hotel_id"] == hotel_id
+    assert "source_hotel_id" not in body(route.calls.last)
+    assert body(route.calls.last)["max_hotels"] == 1
 
 
 def test_expedia_live_request_and_job_result_deserialization(vl):

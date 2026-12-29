@@ -987,6 +987,28 @@ export const OPERATIONS: Operation[] = [
     "public": false
   },
   {
+    "key": "POST /v2/packages/coverage",
+    "cli": "packages coverage",
+    "method": "POST",
+    "path": "/v2/packages/coverage",
+    "summary": "Check package mapping coverage for canonical hotel IDs",
+    "pathParams": [],
+    "query": [],
+    "body": [
+      {
+        "name": "hotel_ids",
+        "kind": "list",
+        "required": true,
+        "description": ""
+      }
+    ],
+    "idempotent": false,
+    "idempotencyRequired": false,
+    "kind": "sync",
+    "scope": "rates",
+    "public": false
+  },
+  {
     "key": "POST /v2/packages/validate",
     "cli": "packages validate",
     "method": "POST",
@@ -1045,6 +1067,12 @@ export const OPERATIONS: Operation[] = [
       },
       {
         "name": "source_hotel_id",
+        "kind": "string",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "hotel_id",
         "kind": "string",
         "required": false,
         "description": ""
@@ -1139,6 +1167,12 @@ export const OPERATIONS: Operation[] = [
       },
       {
         "name": "source_hotel_id",
+        "kind": "string",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "hotel_id",
         "kind": "string",
         "required": false,
         "description": ""

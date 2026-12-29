@@ -74,7 +74,7 @@ the CLI.
 | `webhooks` | `list`, `create`, `delete <id>`, `deliveries <id>` | `tail <id> [--interval 5] [--once]` |
 | `chat` | `send` | |
 | `catalog` | `amenities`, `engines`, `health`, `openapi` | `openapi` fetches the document (public). `--url` prints only its URL |
-| `packages` | `providers`, `validate`, `quotes` | package shopping preview; quote requests use a 150-second per-attempt timeout by default |
+| `packages` | `providers`, `coverage`, `validate`, `quotes` | package shopping preview; quote requests use a 150-second per-attempt timeout by default |
 
 ## Package shopping preview
 
@@ -85,10 +85,17 @@ observation and cannot be booked.
 
 ```bash
 vistalink --base-url "$PREVIEW_API_ORIGIN" packages providers --json
+vistalink --base-url "$PREVIEW_API_ORIGIN" packages coverage \
+  --hotel-ids "$HOTEL_ID_1,$HOTEL_ID_2" --json
 vistalink --base-url "$PREVIEW_API_ORIGIN" packages validate --data @trip.json --json
 vistalink --base-url "$PREVIEW_API_ORIGIN" packages quotes --data @trip.json \
   --idempotency-key "$PACKAGE_SEARCH_IDEMPOTENCY_KEY" --timeout 150 --json
 ```
+
+Coverage takes one to 100 canonical hotel UUIDs and returns each eligible
+provider's `mapped`, `unmapped` or `ambiguous` status without requesting prices.
+For `validate` and `quotes`, an exact trip may name `hotel_id` or
+`source_hotel_id`, never both, and must set `max_hotels` to `1`.
 
 Save the exact request body and key before a billable quote search. Reuse both
 when retrying. `--timeout` is per HTTP attempt, and the default 150 seconds

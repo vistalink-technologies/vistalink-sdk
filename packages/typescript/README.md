@@ -47,6 +47,12 @@ API host and a key the server has enabled. The service controls plan access and
 production access is not enabled yet. A package response is an observation and
 cannot be submitted to the booking endpoint.
 
+`packages.coverage(hotelIds)` accepts one to 100 canonical hotel UUID strings
+and reports `mapped`, `unmapped` or `ambiguous` for each eligible provider
+without requesting prices. For validation and quotes, `hotel_id` and
+`source_hotel_id` are mutually exclusive. Either exact property reference
+requires `max_hotels: 1`.
+
 Package quotes can take about 130 seconds. The client uses a 150-second
 per-attempt timeout for that route by default. An explicit `timeoutMs` overrides
 it. Persist the exact body and idempotency key before the first billable search.
@@ -67,8 +73,13 @@ const trip: Parameters<typeof preview.packages.validate>[0] = {
   rooms: [{ adults: 2, children_ages: [] }],
   currency: "GBP",
   max_hotels: 1,
+  hotel_id: "11111111-1111-4111-8111-111111111111",
 };
 const providers = await preview.packages.providers();
+const coverage = await preview.packages.coverage([
+  "11111111-1111-4111-8111-111111111111",
+  "22222222-2222-4222-8222-222222222222",
+]);
 const validation = await preview.packages.validate(trip);
 if (validation.access === "available") {
   const quotes = await preview.packages.quotes(trip, {
@@ -76,6 +87,7 @@ if (validation.access === "available") {
   });
   console.log(providers, quotes.offers);
 }
+console.log(coverage.results);
 ```
 
 The TypeScript client generates a key when one is omitted. Pass a persisted

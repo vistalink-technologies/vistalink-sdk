@@ -186,6 +186,11 @@ def package_providers() -> Spec:
     return Spec("GET", "/v2/packages/providers", {200: model(m.Catalogue)})
 
 
+def package_coverage(hotel_ids: list[str]) -> Spec:
+    return Spec("POST", "/v2/packages/coverage", {200: model(m.CoverageResponse)},
+                json={"hotel_ids": hotel_ids})
+
+
 def package_validate(body: Body) -> Spec:
     return Spec("POST", "/v2/packages/validate", {200: model(m.Validation)}, json=dump(body))
 

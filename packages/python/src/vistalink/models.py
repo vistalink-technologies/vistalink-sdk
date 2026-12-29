@@ -4539,6 +4539,39 @@ class Source(BaseModel):
     ]
 
 
+class CoverageRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    hotel_ids: Annotated[
+        list[str], Field(max_length=100, min_length=1, title="Hotel Ids")
+    ]
+
+
+class ProviderCoverage(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    status: Annotated[Literal["mapped", "unmapped", "ambiguous"], Field(title="Status")]
+
+
+class HotelCoverage(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    hotel_id: Annotated[str, Field(title="Hotel Id")]
+    providers: Annotated[dict[str, ProviderCoverage], Field(title="Providers")]
+
+
+class CoverageResponse(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    request_id: Annotated[str, Field(title="Request Id")]
+    billing: Annotated[None, Field(title="Billing")]
+    results: Annotated[list[HotelCoverage], Field(title="Results")]
+
+
 class Trip(BaseModel):
     """
     One exact itinerary. Hotel references remain with the caller.
@@ -4567,6 +4600,7 @@ class Trip(BaseModel):
         str | None,
         Field(max_length=500, min_length=1, pattern="^\\S+$", title="Source Hotel Id"),
     ] = None
+    hotel_id: Annotated[str | None, Field(title="Hotel Id")] = None
     board: Annotated[
         Literal["none", "self_catering", "breakfast", "half", "full", "all_inclusive"]
         | None,
@@ -6803,6 +6837,7 @@ class PublicObservation(BaseModel):
         str,
         Field(max_length=500, min_length=1, pattern="^\\S+$", title="Source Hotel Id"),
     ]
+    hotel_id: Annotated[str | None, Field(title="Hotel Id")] = None
     hotel_name: Annotated[str, Field(title="Hotel Name")]
     source_room_code: Annotated[str | None, Field(title="Source Room Code")]
     room_name: Annotated[str | None, Field(title="Room Name")]

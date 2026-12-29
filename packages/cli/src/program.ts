@@ -286,7 +286,7 @@ export function buildProgram(deps: Deps): Command {
     chat: "conversational search",
     catalog: "amenity codes, booking engines, health, the OpenAPI document",
     quotes: "ask a hotel by email for a direct price: create, get, cancel, accept an offer",
-    packages: "preview flight-and-hotel package sources, validation and quotes",
+    packages: "preview flight-and-hotel package sources, coverage, validation and quotes",
     credentials: "register a payment credential for a card-entry booking",
     studio: "Studio setup, workspace pairing and Node.js check",
   };
