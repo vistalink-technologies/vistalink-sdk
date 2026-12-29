@@ -1,7 +1,8 @@
 # VistaLink API v2 SDKs and CLI
 
-Client libraries and a command line for the VistaLink hotel API v2. All three
-are generated from one OpenAPI document, `spec/openapi.v2.json`.
+Client libraries and a command line for the VistaLink hotel API v2. The normal
+source is `spec/openapi.v2.json`. This branch adds opt-in package and Expedia
+preview overlays that are merged into a temporary copy for generation.
 
 Official SDKs for the VistaLink hotel API v2 (https://api.vistalink.com/v2):
 TypeScript (`@vistalink/api`), Python (`vistalink`) and the `vistalink` CLI.
@@ -18,13 +19,14 @@ published from this repository. Docs: https://vistalink.com/developers/docs.
 ```
 spec/
   openapi.v2.json        the API's published OpenAPI document (https://api.vistalink.com/v2/openapi.json)
+  previews/              small OpenAPI overlays used only by preview SDK branches
 packages/
   typescript/            @vistalink/api: openapi-typescript types + thin openapi-fetch client (ESM+CJS, Node 20+, browsers)
   python/                vistalink: datamodel-code-generator pydantic models + thin httpx client (sync + async)
   cli/                   @vistalink/cli: `vistalink` command on commander, built on @vistalink/api
   vistalink-unscoped/    vistalink (npm): the unscoped name, blocked by npm for now; its `vistalink` bin runs @vistalink/cli
 scripts/
-  regenerate.sh          regenerate all three from spec/openapi.v2.json (`--test` also builds and tests)
+  regenerate.sh          regenerate all three from the published spec or SDK preview (`--test` builds and tests)
   sync_versions.py       SDK versions follow the spec's info.version, or VERSION_PIN (see Versioning)
   VERSION_PIN            0.0.1 while the names are being reserved
   reserve.sh             prints (never runs) the name-reservation publish commands
@@ -52,8 +54,9 @@ PyPI `vistalink` were reserved at 0.0.1; the unscoped npm `vistalink` still
 - Bearer auth: `Authorization: Bearer vl_live_…` or `vl_test_…`.
 - An `Idempotency-Key` is generated for the POSTs that create jobs or
   bookings: `/v2/bookings`, `/v2/rates/batch`, `/v2/rooms/reconcile`, and
-  `/v2/rates` when `freshness: "live"`. The caller can override it, and
-  retries resend the same key.
+  `/v2/rates` when `freshness: "live"`. The package preview's
+  `/v2/packages/quotes` also always sends a key. The caller can override it,
+  and retries resend the same key.
 - Free test keys can try live direct rates through `/v2/rates` for one stay,
   with up to 10 submitted hotel inputs per job and 30 per workspace per UTC
   day. The daily count includes repeated, unresolved and alias inputs, while
@@ -81,6 +84,7 @@ PyPI `vistalink` were reserved at 0.0.1; the unscoped npm `vistalink` still
 corepack enable                 # pnpm 10 via packageManager
 pnpm install
 scripts/regenerate.sh --test    # generate, typecheck, build, test (TS, CLI, Python)
+scripts/regenerate.sh --sdk-preview --test  # reproducibly generate/test package and Expedia preview support
 ```
 
 Individually: `pnpm --filter @vistalink/api test`, `pnpm --filter @vistalink/cli test`,
@@ -93,6 +97,66 @@ workflow does the same and opens a pull request when it changes:
 curl -fsSL https://api.vistalink.com/v2/openapi.json -o spec/openapi.v2.json
 scripts/regenerate.sh --test
 ```
+
+This branch includes the package-shopping and hotel-only Expedia previews.
+Regenerate both SDK surfaces with `scripts/regenerate.sh --sdk-preview --test`
+(`--package-preview` is retained as a compatibility alias). That command merges
+`spec/previews/package-shopping.overlay.json` and
+`spec/previews/expedia-rates.overlay.json` into a temporary copy of the
+published spec, preserves package versions and leaves `spec/openapi.v2.json`
+unchanged. Package and Expedia access are controlled by the preview API server.
+Use its base URL and key, and do not publish this branch before the API release.
+
+Use `vistalink packages availability --json` or `client.packages.availability()`
+to discover released airport pairs. Then call `client.packages.providers()`
+with a rates key to check account access and prices. Choose an exact pair
+from `routes` and call `validate` before sending a billable `quotes` request.
+A listed pair means the search is enabled. Availability for a specific stay
+requires a quote.
+
+## Hotel-only Expedia preview
+
+The Expedia preview uses the existing `POST /v2/rates` live-job workflow. It
+requires a live Scale or Enterprise key with the `rates` scope and unrestricted
+inventory, plus one approved VistaLink hotel UUID. Only one room with two adults,
+no children, 1–28 nights and checkout within 500 days of UTC today is supported.
+Use EUR and `freshness: live`. Cached and batch calls are excluded. Expedia
+offers are observations and cannot be booked through VistaLink. A fresh verified
+publication may be reused for up to five minutes. Each distinct hotel with a
+positive available offer costs one `rates.ota.live` unit, including reuse.
+Confirmed sold out, unknown and failed results cost zero. A timeout or missing
+room binding never establishes sold out.
+
+For a local SDK smoke test against an isolated preview API with recorded supplier
+replies, build the preview clients first with
+`scripts/regenerate.sh --sdk-preview --test`. A TypeScript request can then use
+the same method as a live rates job:
+
+```ts
+import { VistaLink, type RatesResponse } from "@vistalink/api";
+
+const vl = new VistaLink({
+  apiKey: process.env.VISTALINK_API_KEY,
+  baseUrl: process.env.PREVIEW_API_ORIGIN,
+});
+const job = await vl.rates.live({
+  hotels: ["11111111-1111-4111-8111-111111111111"],
+  channel: "expedia",
+  currency: "EUR",
+  stay: {
+    check_in: "2027-04-20",
+    check_out: "2027-04-22",
+    rooms: [{ adults: 2, children_ages: [] }],
+  },
+}, { idempotencyKey: process.env.EXPEDIA_PREVIEW_IDEMPOTENCY_KEY });
+const finished = await vl.jobs.wait(job.job_id, { timeoutMs: 180_000 });
+const result = finished.result as RatesResponse | null;
+console.log(result?.results[0]?.rooms);
+```
+
+Set `baseUrl` to the controlled preview API origin and use a persisted
+`Idempotency-Key` when retrying the same request. The test suite uses mocked
+HTTP replies and never contacts Expedia.
 
 ## Versioning
 

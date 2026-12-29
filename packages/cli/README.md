@@ -58,13 +58,15 @@ The `<group> <verb>` of every API operation comes from the spec's
 it). Whether a command takes `--idempotency-key` comes from the declared
 `Idempotency-Key` header. A key is generated when that header is required
 (bookings) or the call starts a job (`x-vistalink-kind: job`, or `--live`
-rates).
+rates). Package quotes always send the required header. Pass your own
+`--idempotency-key` and keep it with the request body to retry after restarting
+the CLI.
 
 | Group | Verbs (docs) | Extras |
 |---|---|---|
 | `hotels` | `resolve`, `get <hotel_id>` | `resolve <url\|name…> [--city --country]` |
 | `search` | `run` | `search "<query>" [--city --country --check-in --check-out --adults --budget-min --budget-max --min-stars --amenities]` |
-| `rates` | `get`, `batch` | `rates <ids\|urls…> --check-in --check-out [--live] [--channel direct\|third_party]`; `rates batch --file hotels.txt --check-in --check-out [--out r.ndjson]` waits and streams the NDJSON (signed `result_url`, else `GET /v2/jobs/{id}/result`) |
+| `rates` | `get`, `batch` | `rates <ids\|urls…> --check-in --check-out [--live] [--channel direct\|third_party\|expedia]`; `rates batch --file hotels.txt --check-in --check-out [--out r.ndjson]` waits and streams the NDJSON (signed `result_url`, else `GET /v2/jobs/{id}/result`) |
 | `rooms` | `reconcile` | `--hotel <id> --source booking_url=… --source website_url=… [--supplied rooms.json]`, waits for the job |
 | `bookings` | `create`, `get <id>`, `cancel <id>` | `create --payment-mode checkout\|handoff\|external [--return-url]`; `create --wait` polls until the guest has to act (prints the checkout, handoff or external link as `next`) or the booking is final (`confirmed`, `failed`, `expired`, `canceled`) |
 | `quotes` | `create`, `get <id>`, `cancel <id>`, `accept <id> <offer_id>` | `create --hotel-id … --stay @stay.json [--price-to-beat auto\|'{"total":"250.00","currency":"EUR"}'] [--sandbox-outcome offer]`; `accept … --guest @guest.json` sends one intro email to the hotel |
@@ -72,6 +74,32 @@ rates).
 | `webhooks` | `list`, `create`, `delete <id>`, `deliveries <id>` | `tail <id> [--interval 5] [--once]` |
 | `chat` | `send` | |
 | `catalog` | `amenities`, `engines`, `health`, `openapi` | `openapi` fetches the document (public). `--url` prints only its URL |
+| `packages` | `providers`, `coverage`, `validate`, `quotes` | package shopping preview; quote requests use a 150-second per-attempt timeout by default |
+
+## Package shopping preview
+
+These commands are generated from the preview OpenAPI document in this branch.
+Use the preview host and key supplied for your account. The API server controls
+access, and production access has not been enabled. A quote result is an
+observation and cannot be booked.
+
+```bash
+vistalink --base-url "$PREVIEW_API_ORIGIN" packages providers --json
+vistalink --base-url "$PREVIEW_API_ORIGIN" packages coverage \
+  --hotel-ids "$HOTEL_ID_1,$HOTEL_ID_2" --json
+vistalink --base-url "$PREVIEW_API_ORIGIN" packages validate --data @trip.json --json
+vistalink --base-url "$PREVIEW_API_ORIGIN" packages quotes --data @trip.json \
+  --idempotency-key "$PACKAGE_SEARCH_IDEMPOTENCY_KEY" --timeout 150 --json
+```
+
+Coverage takes one to 100 canonical hotel UUIDs and returns each eligible
+provider's `mapped`, `unmapped` or `ambiguous` status without requesting prices.
+For `validate` and `quotes`, an exact trip may name `hotel_id` or
+`source_hotel_id`, never both, and must set `max_hotels` to `1`.
+
+Save the exact request body and key before a billable quote search. Reuse both
+when retrying. `--timeout` is per HTTP attempt, and the default 150 seconds
+covers the preview's roughly 130-second search deadline.
 
 Use `vistalink rates <ids…> --live` for a single-stay live rates request. Free
 test keys can request the direct channel with up to 10
@@ -83,6 +111,30 @@ offer returned.
 Free test keys cannot use live `rates batch`, the `third_party` channel or a
 live refresh through hotel detail. Build or higher is required for live
 batch rates.
+
+## Hotel-only Expedia preview
+
+Expedia is available only on a live Scale or Enterprise key with `rates` scope
+and unrestricted inventory. Supply one approved VistaLink hotel UUID, a single
+room with two adults and no children, EUR, and a 1–28 night stay with checkout
+within 500 days of UTC today. Use the `expedia` channel with `--live`. Cached
+and batch Expedia requests are excluded, and Expedia offers cannot be booked
+through VistaLink. The SDK test suite uses mocked replies and never contacts
+Expedia.
+
+After generating the SDK preview with `scripts/regenerate.sh --sdk-preview
+--test`, use the CLI against a controlled preview API with recorded supplier
+replies:
+
+```bash
+vistalink --base-url "$PREVIEW_API_ORIGIN" rates "$EXPEDIA_HOTEL_ID" \
+  --check-in 2027-04-20 --check-out 2027-04-22 \
+  --channel expedia --currency EUR --live --timeout 180 --json \
+  --idempotency-key "$EXPEDIA_PREVIEW_IDEMPOTENCY_KEY"
+```
+
+The convenience command waits for the `rates.live` job and prints its result.
+Keep the request body and idempotency key together when retrying.
 
 When the daily Free allowance is exhausted, the API returns `rate_limited`
 with `details.remaining` and `details.resets_at`. The CLI surfaces that

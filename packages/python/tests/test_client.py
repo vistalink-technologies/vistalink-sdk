@@ -25,6 +25,180 @@ def test_auth_header_and_typed_response(vl):
     assert req.headers["x-vistalink-client"].startswith("vistalink-python/")
 
 
+def test_packages_preview_routes_and_required_idempotency(vl):
+    hotel_id = "11111111-1111-4111-8111-111111111111"
+    providers = vl.router.get("/v2/packages/providers").respond(200, json={
+        "request_id": "r1", "billing": None, "providers": []})
+    trip = {
+        "provider": "easyjet", "origin": "LTN", "destination": "BCN", "departure_date": "2027-10-12",
+        "nights": 7, "rooms": [{"adults": 2, "children_ages": []}], "currency": "GBP", "max_hotels": 1,
+        "hotel_id": hotel_id,
+    }
+    assert vl.packages.providers().request_id == "r1"
+
+    validation = vl.router.post("/v2/packages/validate").respond(200, json={
+        "request_id": "r2", "billing": None, "query": trip, "access": "available",
+        "availability_checked": False, "maximum_charge": None})
+    assert vl.packages.validate(trip).availability_checked is False
+
+    quotes = vl.router.post("/v2/packages/quotes").respond(200, json={
+        "request_id": "r3", "billing": None, "truncated": False, "client_reference": None,
+        "status": "unknown", "offers": [], "complete": False, "cached": None,
+        "coverage": None, "reason": "provider_unavailable", "retry_after_s": None})
+    response = vl.packages.quotes(trip, idempotency_key="saved-search-1")
+    assert isinstance(response, models.QuoteResponse)
+    assert response.status == "unknown"
+    assert providers.calls.last.request.method == "GET"
+    assert body(validation.calls.last) == trip
+    assert body(quotes.calls.last) == trip
+    assert quotes.calls.last.request.headers["idempotency-key"] == "saved-search-1"
+
+
+def test_packages_coverage_posts_canonical_hotel_ids_and_parses_provider_statuses(vl):
+    hotel_ids = [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222",
+    ]
+    route = vl.router.post("/v2/packages/coverage").respond(200, json={
+        "request_id": "req_coverage", "billing": None,
+        "results": [
+            {"hotel_id": hotel_ids[0], "providers": {"easyjet": {"status": "mapped"}, "tui_uk": {"status": "ambiguous"}}},
+            {"hotel_id": hotel_ids[1], "providers": {"easyjet": {"status": "unmapped"}}},
+        ],
+    })
+
+    response = vl.packages.coverage(hotel_ids)
+
+    assert isinstance(response, models.CoverageResponse)
+    assert response.billing is None
+    assert response.results[0].providers["easyjet"].status == "mapped"
+    assert response.results[0].providers["tui_uk"].status == "ambiguous"
+    assert response.results[1].providers["easyjet"].status == "unmapped"
+    assert body(route.calls.last) == {"hotel_ids": hotel_ids}
+
+
+def test_package_quote_response_keeps_canonical_hotel_id(vl):
+    hotel_id = "11111111-1111-4111-8111-111111111111"
+    route = vl.router.post("/v2/packages/quotes").respond(200, json={
+        "request_id": "req_package", "billing": None, "truncated": False,
+        "client_reference": None, "status": "offers", "complete": False,
+        "cached": None, "coverage": None, "reason": None, "retry_after_s": None,
+        "offers": [{
+            "provider": "easyjet", "offer_id": "off_t1234", "observed_at": "2027-10-01T10:00:00Z",
+            "origin": "LTN", "destination": "BCN", "departure_date": "2027-10-12", "check_in": None,
+            "return_date": "2027-10-19", "nights": 7,
+            "rooms": [{"adults": 2, "children_ages": []}], "source_hotel_id": "hotel-1",
+            "hotel_id": hotel_id, "hotel_name": "Example Hotel", "source_room_code": None,
+            "room_name": None, "board": None,
+            "flights": [
+                {"direction": "outbound", "origin": "LTN", "destination": "BCN", "departure": "2027-10-12T07:00:00+01:00", "arrival": "2027-10-12T10:00:00+02:00", "flight_number": "EZ123"},
+                {"direction": "inbound", "origin": "BCN", "destination": "LTN", "departure": "2027-10-19T13:00:00+02:00", "arrival": "2027-10-19T14:00:00+01:00", "flight_number": "EZ124"},
+            ],
+            "total": "500.00", "currency": "GBP", "price_basis": "party_package",
+            "tax_basis": "included", "refundable": None, "comparison_gaps": [], "price_review": None,
+        }],
+    })
+
+    response = vl.packages.quotes({
+        "provider": "easyjet", "origin": "LTN", "destination": "BCN", "departure_date": "2027-10-12",
+        "nights": 7, "rooms": [{"adults": 2, "children_ages": []}], "currency": "GBP",
+        "max_hotels": 1, "hotel_id": hotel_id,
+    }, idempotency_key="saved-package-1")
+
+    assert response.offers[0].hotel_id == hotel_id
+    assert body(route.calls.last)["hotel_id"] == hotel_id
+    assert "source_hotel_id" not in body(route.calls.last)
+    assert body(route.calls.last)["max_hotels"] == 1
+
+
+def test_expedia_live_request_and_job_result_deserialization(vl):
+    hotel_id = "11111111-1111-4111-8111-111111111111"
+    room_id = "22222222-2222-4222-8222-222222222222"
+    request = models.RatesRequest(
+        hotels=[hotel_id],
+        channel="expedia",
+        freshness="live",
+        currency="EUR",
+        stay={
+            "check_in": "2027-04-20",
+            "check_out": "2027-04-22",
+            "rooms": [{"adults": 2, "children_ages": []}],
+        },
+    )
+    rates_result = {
+        "request_id": "req_expedia",
+        "billing": None,
+        "results": [{
+            "hotel_id": hotel_id,
+            "input": 0,
+            "status": "observed",
+            "channel": "expedia",
+            "engine": None,
+            "rooms": [{
+                "room_id": room_id,
+                "name": "Superior Room",
+                "listing_key": "expedia_room:000172",
+                "offers": [{
+                    "offer_id": "off_t3c8e1a9b4f2d7e6a5c0b",
+                    "channel": "expedia",
+                    "listing_key": "expedia_room:000172",
+                    "total": "486.00",
+                    "currency": "EUR",
+                    "rate_plan_code": "FLEXBB",
+                    "payment": None,
+                    "board": None,
+                    "tax_total": None,
+                    "fee_total": None,
+                }],
+            }],
+        }],
+    }
+    rates = vl.router.post("/v2/rates").respond(
+        202,
+        json={
+            "job_id": "job_expedia1",
+            "kind": "rates.live",
+            "status": "queued",
+            "created_at": "2027-03-01T10:00:00Z",
+            "updated_at": "2027-03-01T10:00:00Z",
+        },
+    )
+    completed = vl.router.get("/v2/jobs/job_expedia1").respond(
+        200,
+        json=job("succeeded", result=rates_result),
+    )
+
+    started = vl.rates.live(request, idempotency_key="expedia-preview-1")
+    assert isinstance(started, models.Job)
+    assert started.job_id == "job_expedia1"
+    sent = body(rates.calls.last)
+    assert sent == {
+        "hotels": [hotel_id],
+        "channel": "expedia",
+        "freshness": "live",
+        "currency": "EUR",
+        "stay": {
+            "check_in": "2027-04-20",
+            "check_out": "2027-04-22",
+            "rooms": [{"adults": 2, "children_ages": []}],
+        },
+    }
+    assert rates.calls.last.request.headers["idempotency-key"] == "expedia-preview-1"
+
+    final_job = vl.jobs.get(started.job_id)
+    assert isinstance(final_job, models.Job)
+    decoded = models.RatesResponse.model_validate(final_job.result)
+    offer = decoded.results[0].rooms[0].offers[0]
+    assert decoded.results[0].channel == "expedia"
+    assert offer.channel == "expedia"
+    assert offer.offer_id == "off_t3c8e1a9b4f2d7e6a5c0b"
+    assert offer.listing_key == "expedia_room:000172"
+    assert offer.rate_plan_code == "FLEXBB"
+    assert offer.total == "486.00"
+    assert offer.payment is None and offer.board is None
+    assert offer.tax_total is None and offer.fee_total is None
+
+
 def test_models_are_accepted_as_bodies(vl):
     route = vl.router.post("/v2/search").respond(200, json={"request_id": "r", "search_id": "s", "status": "completed", "hotels": []})
     vl.search.run(models.SearchRequest(query="rome", limit=5))

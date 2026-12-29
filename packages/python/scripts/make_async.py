@@ -54,7 +54,7 @@ R = [
      "from typing import Any, AsyncIterator, Awaitable, Callable, Iterable, Mapping"),
     ("sleep: Callable[[float], None] = time.sleep", "sleep: Callable[[float], Awaitable[None]] = asyncio.sleep"),
     ("http_client: httpx.Client | None", "http_client: httpx.AsyncClient | None"),
-    ("httpx.Client(timeout=timeout)", "httpx.AsyncClient(timeout=timeout)"),
+    ("httpx.Client(timeout=60.0 if timeout is None else timeout)", "httpx.AsyncClient(timeout=60.0 if timeout is None else timeout)"),
     ("    def close(self) -> None:\n        if self._owns_client:\n            self._http.close()",
      "    async def aclose(self) -> None:\n        if self._owns_client:\n            await self._http.aclose()"),
     ('    def __enter__(self) -> "VistaLink":\n        return self\n\n    def __exit__(self, *exc: object) -> None:\n        self.close()',

@@ -20,6 +20,7 @@ export {
   WebhooksResource,
   ChatResource,
   CatalogResource,
+  PackagesResource,
 } from "./client.js";
 export type {
   VistaLinkOptions,
@@ -34,6 +35,8 @@ export type {
   JobStatus,
   Booking,
   BookingStatus,
+  RatesResponse,
+  ExpediaRatesRequest,
   BookingNextStep,
   PaymentMode,
   HotelDetailQuery,

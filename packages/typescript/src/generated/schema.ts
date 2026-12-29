@@ -75,7 +75,7 @@ export interface paths {
         put?: never;
         /**
          * Rates for a stay
-         * @description Needs the `rates` scope. `freshness: cached` is synchronous and bills `rates.direct.cached` for each hotel that comes back `observed`, or `stale` within `max_age_hours`; `freshness: live` answers 202 with a `rates.live` job and bills `rates.direct.live` for each distinct hotel with an available, positive-priced offer returned. Build or higher is required, except a Free test key can try the direct channel with up to 10 submitted hotel inputs per job and 30 per workspace per UTC day. Trial requests use normal credit and billing; a repeated input counts again, but an Idempotency-Key replay does not. Over the daily trial cap: 429 `rate_limited`, `details.reason: free_live_daily_cap`; if the quota store is unavailable: 503 `unavailable`, `details.reason: trial_quota_unavailable`. `channel: third_party` is Enterprise-only (403 `forbidden`, `details.reason: enterprise_only` otherwise). Honours `Idempotency-Key` when it creates a job. The 202 carries `Retry-After`; read the job with `GET /v2/jobs/{job_id}?wait=25` to get the result in one request instead of polling.
+         * @description Needs the `rates` scope. `freshness: cached` is synchronous and bills `rates.direct.cached` for each hotel that comes back `observed`, or `stale` within `max_age_hours`; `freshness: live` answers 202 with a `rates.live` job and bills `rates.direct.live` for each distinct hotel with an available, positive-priced offer returned. Build or higher is required, except a Free test key can try the direct channel with up to 10 submitted hotel inputs per job and 30 per workspace per UTC day. Trial requests use normal credit and billing; a repeated input counts again, but an Idempotency-Key replay does not. Over the daily trial cap: 429 `rate_limited`, `details.reason: free_live_daily_cap`; if the quota store is unavailable: 503 `unavailable`, `details.reason: trial_quota_unavailable`. `channel: third_party` is Enterprise-only (403 `forbidden`, `details.reason: enterprise_only` otherwise). Honours `Idempotency-Key` when it creates a job. The 202 carries `Retry-After`; read the job with `GET /v2/jobs/{job_id}?wait=25` to get the result in one request instead of polling. Expedia hotel observations require a live Scale or Enterprise key with unrestricted inventory, one approved hotel UUID, EUR, two adults in one room and 1–28 nights. Checkout must be within 500 days of UTC today. Expedia offers cannot be booked.
          */
         post: operations["getRates"];
         delete?: never;
@@ -542,6 +542,94 @@ export interface paths {
         get: operations["getOpenApi"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/packages/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List released package routes */
+        get: operations["getPackageAvailability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/packages/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List package sources and this key’s access */
+        get: operations["listPackageProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/packages/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check package mapping coverage for canonical hotel IDs */
+        post: operations["checkPackageCoverage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/packages/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check a package request without contacting a supplier */
+        post: operations["validatePackageQuery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/packages/quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Observe exact flight-and-hotel packages for eligible plans
+         * @description Use a fresh Idempotency-Key per search. A retry of the same request with the same key replays the response for 24 hours. Results are observations and cannot be booked. Coverage describes the trip before filters and max_hotels.
+         */
+        post: operations["getPackageQuotes"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2731,7 +2819,7 @@ export interface components {
          *       },
          *       "request_id": "req_8f2c1a9b3d4e5f60",
          *       "status": "ok",
-         *       "version": "2.13.1"
+         *       "version": "2.13.2"
          *     }
          */
         Health: {
@@ -2743,8 +2831,8 @@ export interface components {
             status: "ok" | "degraded";
             /**
              * Version
-             * @description API version, `2.13.1`; the OpenAPI document's `info.version`.
-             * @default 2.13.1
+             * @description API version, `2.13.2`; the OpenAPI document's `info.version`.
+             * @default 2.13.2
              */
             version?: string;
             /**
@@ -3731,12 +3819,12 @@ export interface components {
         Offer: {
             /**
              * Offer Id
-             * @description Offer id, `off_t` plus 20 hex characters, specific to your account; book it with `POST /v2/bookings` within 30 minutes of receiving it.
+             * @description Account-specific offer ID. Expedia observations cannot be used with POST /v2/bookings. For bookable channels submit the ID within 30 minutes.
              */
             offer_id: string;
             /**
              * Channel
-             * @description Where the price was observed: `direct` for the hotel's own booking engine, `third_party` for the Enterprise third-party channel.
+             * @description Where the price was observed: `direct` for the hotel's own booking engine, `third_party` for the Enterprise third-party channel. Expedia is a hotel-only observation.
              * @enum {string}
              */
             channel: "direct" | "third_party" | "expedia";
@@ -3772,7 +3860,7 @@ export interface components {
             rate_plan_code?: string | null;
             /**
              * Total
-             * @description What the guest pays for the whole stay and the whole party, a decimal string in `currency`. It includes every tax and mandatory fee whose amount the source states; anything listed in `excluded_charges` is not in it. `"0"` when sold out.
+             * @description What the guest pays for the whole stay and the whole party, a decimal string in `currency`. It includes every tax and mandatory fee whose amount the source states; anything listed in `excluded_charges` is not in it. `"0"` when sold out. Expedia returns the displayed stay total. Tax and fee coverage may be incomplete.
              */
             total: string;
             /**
@@ -4940,9 +5028,9 @@ export interface components {
             reason_detail?: ("not_found" | "ambiguous_website" | "unparseable_booking_url" | "unparseable_website_url" | "unparseable_expedia_url" | "invalid_hotel_id" | "expedia_not_ingested" | "not_indexed" | "engine_not_supported" | "engine_identity_not_enabled" | "engine_identity_not_bound" | "engine_identity_ambiguous" | "engine_identity_limit" | "engine_identity_unavailable" | "engine_chain_code_required" | "ambiguous_name" | "ambiguous_booking_hotel_id" | "unparseable_booking_hotel_id" | "sold_out" | "member_only" | "limit" | "min_stay" | "engine_blocked" | "engine_timeout" | "engine_failed" | "engine_not_live_enabled" | "not_observed" | "party_not_supported" | "live_unavailable" | "live_budget_exhausted" | "no_offers_returned" | "offers_unusable" | "concurrent_check_no_price" | "channel_not_enabled" | "no_engine" | "engine_disabled" | "engine_not_live" | "hotel_not_mapped") | null;
             /**
              * Channel
-             * @description The channel read, as requested.
+             * @description The channel read, as requested. Expedia is observation-only. Use one canonical hotel UUID, live EUR, two adults in one room, 1–28 nights.
              */
-            channel?: ("direct" | "third_party") | null;
+            channel?: ("direct" | "third_party" | "expedia") | null;
             /**
              * Engine
              * @description Code of the hotel's booking engine on the direct channel; null on the third-party channel and when unknown.
@@ -5093,11 +5181,11 @@ export interface components {
             stay: components["schemas"]["Stay"];
             /**
              * Channel
-             * @description `direct` (the hotel's own booking engine, the default) or `third_party` (Enterprise only).
+             * @description `direct` (the hotel's own booking engine, the default) or `third_party` (Enterprise only). Expedia is observation-only. Use one canonical hotel UUID, live EUR, two adults in one room, 1–28 nights.
              * @default direct
              * @enum {string}
              */
-            channel?: "direct" | "third_party";
+            channel?: "direct" | "third_party" | "expedia";
             /**
              * Freshness
              * @description `cached` answers now from stored prices; `live` reads the booking engines and answers 202 with a job (Build plan or higher, or a Free test key for up to 10 direct hotel inputs per job and 30 submitted rows per workspace per UTC day). Stored direct prices exist for one party only: 2 adults in 1 room, no children. Any other party reads `unknown` on `cached` unless a live read priced it recently, so use `live` for it. Stored prices are refreshed at most once a day; see `observed_at`.
@@ -7606,6 +7694,308 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** Catalogue */
+        Catalogue: {
+            /** Request Id */
+            request_id: string;
+            /** Billing */
+            billing: null;
+            /** Providers */
+            providers: components["schemas"]["Source"][];
+        };
+        /** Coverage */
+        Coverage: {
+            /** Pages */
+            pages?: number[] | null;
+            /** Pages Remaining */
+            pages_remaining?: number | null;
+            /** Source Rows */
+            source_rows?: number | null;
+            /** Rejected Rows */
+            rejected_rows?: number | null;
+            /** Hotels */
+            hotels?: number | null;
+            /** Offers */
+            offers?: number | null;
+            /** Reported Totals */
+            reported_totals?: number[] | null;
+        };
+        /** Flight */
+        Flight: {
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "outbound" | "inbound";
+            /** Origin */
+            origin: string;
+            /** Destination */
+            destination: string;
+            /** Departure */
+            departure: string;
+            /** Arrival */
+            arrival: string;
+            /** Flight Number */
+            flight_number: string;
+        };
+        /** PackageAvailability */
+        PackageAvailability: {
+            /** Request Id */
+            request_id: string;
+            /** Billing */
+            billing: null;
+            /** Providers */
+            providers: components["schemas"]["ReleasedSource"][];
+        };
+        /** PublicObservation */
+        PublicObservation: {
+            /**
+             * Provider
+             * @description Use a provider returned by GET /v2/packages/providers.
+             */
+            provider: string;
+            /** Offer Id */
+            offer_id: string;
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
+            /** Origin */
+            origin: string;
+            /** Destination */
+            destination: string;
+            /**
+             * Departure Date
+             * Format: date
+             */
+            departure_date: string;
+            /** Check In */
+            check_in: string | null;
+            /**
+             * Return Date
+             * Format: date
+             */
+            return_date: string;
+            /** Nights */
+            nights: number;
+            /** Rooms */
+            rooms: components["schemas"]["Room"][];
+            /** Source Hotel Id */
+            source_hotel_id: string;
+            /** Hotel Id */
+            hotel_id?: string | null;
+            /** Hotel Name */
+            hotel_name: string;
+            /** Source Room Code */
+            source_room_code: string | null;
+            /** Room Name */
+            room_name: string | null;
+            /** Board */
+            board: ("none" | "self_catering" | "breakfast" | "half" | "full" | "all_inclusive") | null;
+            /** Flights */
+            flights: components["schemas"]["Flight"][];
+            /** Total */
+            total: string;
+            /**
+             * Currency
+             * @enum {string}
+             */
+            currency: "GBP" | "MXN";
+            /**
+             * Price Basis
+             * @constant
+             */
+            price_basis: "party_package";
+            /** Tax Basis */
+            tax_basis: string;
+            /** Refundable */
+            refundable: boolean | null;
+            /** Comparison Gaps */
+            comparison_gaps: string[];
+            /** Price Review */
+            price_review?: string | null;
+        };
+        /** QuoteResponse */
+        QuoteResponse: {
+            /** Request Id */
+            request_id: string;
+            billing: components["schemas"]["Billing"] | null;
+            /** Truncated */
+            truncated: boolean;
+            /** Client Reference */
+            client_reference: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "offers" | "unknown";
+            /** Offers */
+            offers: components["schemas"]["PublicObservation"][];
+            /**
+             * Complete
+             * @constant
+             */
+            complete: false;
+            /** Cached */
+            cached: boolean | null;
+            coverage: components["schemas"]["Coverage"] | null;
+            /** Reason */
+            reason: string | null;
+            /** Retry After S */
+            retry_after_s: number | null;
+        };
+        /** ReleasedSource */
+        ReleasedSource: {
+            /** Provider */
+            provider: string;
+            /** Routes */
+            routes: string[];
+        };
+        /** Room */
+        Room: {
+            /** Adults */
+            adults: number;
+            /** Children Ages */
+            children_ages: number[];
+        };
+        /** Source */
+        Source: {
+            /**
+             * Provider
+             * @description Use a provider returned by GET /v2/packages/providers.
+             */
+            provider: string;
+            /** Routes */
+            routes: string[];
+            /** Access */
+            access: string;
+            /** Destinations */
+            destinations: string[];
+            /** Origins */
+            origins: string[];
+            /**
+             * Currency
+             * @enum {string}
+             */
+            currency: "GBP" | "MXN";
+            /**
+             * Market
+             * @enum {string}
+             */
+            market: "GB" | "MX";
+            /** Adults */
+            adults: number;
+            /** Rooms */
+            rooms: number;
+            /** Children */
+            children: number;
+            unit_price: components["schemas"]["Billing"] | null;
+            /** Page Size */
+            page_size: number | null;
+            /** Max Hotels */
+            max_hotels: number;
+            /** Nights By Destination */
+            nights_by_destination: {
+                [key: string]: number[];
+            };
+        };
+        /** CoverageRequest */
+        CoverageRequest: {
+            /** Hotel Ids */
+            hotel_ids: string[];
+        };
+        /** ProviderCoverage */
+        ProviderCoverage: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "mapped" | "unmapped" | "ambiguous";
+        };
+        /** HotelCoverage */
+        HotelCoverage: {
+            /**
+             * Hotel Id
+             * Format: uuid
+             */
+            hotel_id: string;
+            /** Providers */
+            providers: {
+                [key: string]: components["schemas"]["ProviderCoverage"];
+            };
+        };
+        /** CoverageResponse */
+        CoverageResponse: {
+            /** Request Id */
+            request_id: string;
+            /** Billing */
+            billing: null;
+            /** Results */
+            results: components["schemas"]["HotelCoverage"][];
+        };
+        /**
+         * Trip
+         * @description One exact itinerary. Hotel references remain with the caller.
+         */
+        Trip: {
+            /**
+             * Provider
+             * @description Use a provider returned by GET /v2/packages/providers.
+             */
+            provider: string;
+            /** Origin */
+            origin: string;
+            /** Destination */
+            destination: string;
+            /** Departure Date */
+            departure_date: string;
+            /** Check In */
+            check_in?: string | null;
+            /** Nights */
+            nights: number;
+            /** Rooms */
+            rooms: components["schemas"]["Room"][];
+            /**
+             * Currency
+             * @enum {string}
+             */
+            currency: "GBP" | "MXN";
+            /** Source Hotel Id */
+            source_hotel_id?: string | null;
+            /** Hotel Id */
+            hotel_id?: string | null;
+            /** Board */
+            board?: ("none" | "self_catering" | "breakfast" | "half" | "full" | "all_inclusive") | null;
+            /**
+             * Page
+             * @default 1
+             */
+            page?: number;
+            /**
+             * Max Hotels
+             * @description Maximum distinct hotels to return and bill. Set to 1 for an exact property.
+             */
+            max_hotels: number;
+            /** Client Reference */
+            client_reference?: string | null;
+        };
+        /** Validation */
+        Validation: {
+            /** Request Id */
+            request_id: string;
+            /** Billing */
+            billing: null;
+            query: components["schemas"]["Trip"];
+            /** Access */
+            access: string;
+            /**
+             * Availability Checked
+             * @constant
+             */
+            availability_checked: false;
+            maximum_charge: components["schemas"]["Billing"] | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -7758,6 +8148,21 @@ export type WebhookDeliveryList = components['schemas']['WebhookDeliveryList'];
 export type WebhookList = components['schemas']['WebhookList'];
 export type WhyItem = components['schemas']['WhyItem'];
 export type WebhookEventPayload = components['schemas']['WebhookEventPayload'];
+export type Catalogue = components['schemas']['Catalogue'];
+export type Coverage = components['schemas']['Coverage'];
+export type Flight = components['schemas']['Flight'];
+export type PackageAvailability = components['schemas']['PackageAvailability'];
+export type PublicObservation = components['schemas']['PublicObservation'];
+export type QuoteResponse = components['schemas']['QuoteResponse'];
+export type ReleasedSource = components['schemas']['ReleasedSource'];
+export type Room = components['schemas']['Room'];
+export type Source = components['schemas']['Source'];
+export type CoverageRequest = components['schemas']['CoverageRequest'];
+export type ProviderCoverage = components['schemas']['ProviderCoverage'];
+export type HotelCoverage = components['schemas']['HotelCoverage'];
+export type CoverageResponse = components['schemas']['CoverageResponse'];
+export type Trip = components['schemas']['Trip'];
+export type Validation = components['schemas']['Validation'];
 export type $defs = Record<string, never>;
 export interface operations {
     resolveHotels: {
@@ -10065,6 +10470,285 @@ export interface operations {
                 content: {
                     "application/json": Record<string, never>;
                 };
+            };
+        };
+    };
+    getPackageAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageAvailability"];
+                };
+            };
+            /** @description No configured package workers are ready */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listPackageProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Catalogue"];
+                };
+            };
+            /** @description Invalid itinerary */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing rates scope or package access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request or hotel quota exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Package service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    checkPackageCoverage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoverageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverageResponse"];
+                };
+            };
+            /** @description Invalid hotel IDs */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing rates scope or package access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request quota exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Package service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    validatePackageQuery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Trip"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Validation"];
+                };
+            };
+            /** @description Invalid itinerary */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing rates scope or package access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request or hotel quota exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Package service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getPackageQuotes: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Required. Any unique string. Same key and same body returns the original response; same key and a different body is a 409.
+                 * @example 4f1c2b8e-booking-ada-rossi
+                 */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Trip"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteResponse"];
+                };
+            };
+            /** @description Invalid itinerary */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Insufficient credit */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing rates scope or package access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Idempotency conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request or hotel quota exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Package service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

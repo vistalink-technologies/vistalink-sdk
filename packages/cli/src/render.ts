@@ -188,6 +188,14 @@ export function renderEngines(r: S["EngineList"]): string {
   return table(["engine", "name", "live_rates", "book", "success", "hotels"], r.engines.map((e) => [e.engine, e.name, e.live_rates, e.book, e.success_class, e.hotel_count]));
 }
 
+export function renderPackageCoverage(r: S["CoverageResponse"]): string {
+  const providers = [...new Set(r.results.flatMap((result) => Object.keys(result.providers)))].sort();
+  return table(
+    ["hotel_id", ...providers],
+    r.results.map((result) => [result.hotel_id, ...providers.map((provider) => result.providers[provider]?.status)]),
+  );
+}
+
 export function renderChat(r: S["ChatResponse"]): string {
   let out = (r.message ?? "") + "\n";
   if (r.hotels?.length) out += "\n" + table(["hotel_id", "name", "stars", "rate"], r.hotels.map((h) => [h.hotel_id, h.name, h.star_rating, h.rate ? money(h.rate.total, h.rate.currency) : undefined]));
@@ -216,5 +224,6 @@ export const RENDERERS: Record<string, (data: any) => string> = {
   "POST /v2/chat": renderChat,
   "GET /v2/amenities": renderAmenities,
   "GET /v2/engines": renderEngines,
+  "POST /v2/packages/coverage": renderPackageCoverage,
   "GET /v2/health": (d) => kv(Object.entries(d).map(([k, v]) => [k, typeof v === "object" && v !== null ? JSON.stringify(v) : (v as Cell)])),
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { VistaLink, VistaLinkError, bookingNextStep, isJob, parseNdjson, type Booking } from "../src/index.js";
+import { VistaLink, VistaLinkError, bookingNextStep, isJob, parseNdjson, type Booking, type RatesResponse } from "../src/index.js";
 import { JOB, mockFetch, noSleep } from "./helpers.js";
 
 const make = (replies: Parameters<typeof mockFetch>[0], extra: Record<string, unknown> = {}) => {
@@ -637,5 +637,177 @@ describe("quotes", () => {
     await expect(vl.quotes.wait("qte_1", { intervalMs: 1 })).resolves.toMatchObject({ status: "offer_received" });
     const { vl: vl2 } = make([{ status: 200, body: q("waiting") }, { status: 200, body: q("no_response") }]);
     await expect(vl2.quotes.wait("qte_1", { intervalMs: 1 })).resolves.toMatchObject({ status: "no_response" });
+  });
+});
+
+describe("package shopping preview", () => {
+  const trip = {
+    provider: "easyjet" as const,
+    origin: "LTN",
+    destination: "BCN",
+    departure_date: "2027-10-12",
+    nights: 7,
+    rooms: [{ adults: 2, children_ages: [] }],
+    currency: "GBP" as const,
+    max_hotels: 1,
+    hotel_id: "11111111-1111-4111-8111-111111111111",
+    client_reference: "ada-preview-1",
+  };
+
+  it("calls providers, free validation and quotes with a required reusable key", async () => {
+    const { vl, calls } = make([
+      { status: 200, body: { request_id: "r1", billing: null, providers: [] } },
+      { status: 200, body: { request_id: "r2", billing: null, query: trip, access: "available", availability_checked: false, maximum_charge: null } },
+      { status: 200, body: { request_id: "r3", billing: null, truncated: false, client_reference: "ada-preview-1", status: "unknown", offers: [], complete: false, cached: null, coverage: null, reason: "provider_unavailable", retry_after_s: null } },
+    ]);
+    await expect(vl.packages.providers()).resolves.toMatchObject({ request_id: "r1", providers: [] });
+    await expect(vl.packages.validate(trip)).resolves.toMatchObject({ availability_checked: false });
+    await expect(vl.packages.quotes(trip, { idempotencyKey: "saved-search-1" })).resolves.toMatchObject({ status: "unknown" });
+    expect(calls.map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual([
+      "GET /v2/packages/providers",
+      "POST /v2/packages/validate",
+      "POST /v2/packages/quotes",
+    ]);
+    expect(calls[1].body).toEqual(trip);
+    expect(calls[2].body).toEqual(trip);
+    expect(calls[2].headers.get("idempotency-key")).toBe("saved-search-1");
+  });
+
+  it("checks package coverage for up to 100 canonical hotel IDs", async () => {
+    const hotelIds = [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+    ];
+    const { vl, calls } = make([{
+      status: 200,
+      body: {
+        request_id: "req_coverage",
+        billing: null,
+        results: [{
+          hotel_id: hotelIds[0],
+          providers: { easyjet: { status: "mapped" }, tui_uk: { status: "ambiguous" } },
+        }, {
+          hotel_id: hotelIds[1],
+          providers: { easyjet: { status: "unmapped" } },
+        }],
+      },
+    }]);
+
+    const response = await vl.packages.coverage(hotelIds);
+
+    expect(new URL(calls[0].url).pathname).toBe("/v2/packages/coverage");
+    expect(calls[0].method).toBe("POST");
+    expect(calls[0].body).toEqual({ hotel_ids: hotelIds });
+    expect(response.billing).toBeNull();
+    expect(response.results[0].providers.easyjet?.status).toBe("mapped");
+    expect(response.results[0].providers.tui_uk?.status).toBe("ambiguous");
+    expect(response.results[1].providers.easyjet?.status).toBe("unmapped");
+  });
+
+  it("retains the canonical hotel ID returned on a package quote", async () => {
+    const hotelId = trip.hotel_id;
+    const { vl, calls } = make([{
+      status: 200,
+      body: {
+        request_id: "req_package", billing: null, truncated: false, client_reference: null,
+        status: "offers", complete: false, cached: null, coverage: null, reason: null, retry_after_s: null,
+        offers: [{
+          provider: "easyjet", offer_id: "off_t1234", observed_at: "2027-10-01T10:00:00Z",
+          origin: "LTN", destination: "BCN", departure_date: "2027-10-12", check_in: null,
+          return_date: "2027-10-19", nights: 7, rooms: [{ adults: 2, children_ages: [] }],
+          source_hotel_id: "hotel-1", hotel_id: hotelId, hotel_name: "Example Hotel",
+          source_room_code: null, room_name: null, board: null,
+          flights: [
+            { direction: "outbound", origin: "LTN", destination: "BCN", departure: "2027-10-12T07:00:00+01:00", arrival: "2027-10-12T10:00:00+02:00", flight_number: "EZ123" },
+            { direction: "inbound", origin: "BCN", destination: "LTN", departure: "2027-10-19T13:00:00+02:00", arrival: "2027-10-19T14:00:00+01:00", flight_number: "EZ124" },
+          ],
+          total: "500.00", currency: "GBP", price_basis: "party_package", tax_basis: "included",
+          refundable: null, comparison_gaps: [], price_review: null,
+        }],
+      },
+    }]);
+
+    const response = await vl.packages.quotes(trip, { idempotencyKey: "saved-package-1" });
+
+    expect(response.offers[0].hotel_id).toBe(hotelId);
+    expect(calls[0].body).toMatchObject({ hotel_id: hotelId, max_hotels: 1 });
+    expect(calls[0].body).not.toHaveProperty("source_hotel_id");
+  });
+
+  it("generates and reuses an Idempotency-Key for quotes on a retry", async () => {
+    const { vl, calls } = make([
+      { status: 503, body: { error: { code: "unavailable", message: "retry" } } },
+      { status: 200, body: { request_id: "r3", billing: null, truncated: false, client_reference: null, status: "unknown", offers: [], complete: false, cached: null, coverage: null, reason: "provider_unavailable", retry_after_s: null } },
+    ]);
+    await vl.packages.quotes(trip);
+    const key = calls[0].headers.get("idempotency-key");
+    expect(key).toMatch(/^[0-9a-f-]{32,36}$/);
+    expect(calls[1].headers.get("idempotency-key")).toBe(key);
+  });
+});
+
+describe("hotel-only Expedia preview", () => {
+  it("sends an Expedia live rates request and retains its offer fields", async () => {
+    const ratesResult: RatesResponse = {
+      request_id: "req_expedia",
+      billing: null,
+      results: [{
+        hotel_id: "11111111-1111-4111-8111-111111111111",
+        input: 0,
+        status: "observed",
+        channel: "expedia",
+        engine: null,
+        rooms: [{
+          room_id: "22222222-2222-4222-8222-222222222222",
+          name: "Superior Room",
+          listing_key: "expedia_room:000172",
+          offers: [{
+            offer_id: "off_t3c8e1a9b4f2d7e6a5c0b",
+            channel: "expedia",
+            listing_key: "expedia_room:000172",
+            total: "486.00",
+            currency: "EUR",
+            rate_plan_code: "FLEXBB",
+            payment: null,
+            board: null,
+            tax_total: null,
+            fee_total: null,
+          }],
+        }],
+      }],
+    };
+    const { vl, calls } = make([
+      { status: 202, body: JOB("queued") },
+      { status: 200, body: JOB("succeeded", { result: ratesResult }) },
+    ]);
+    const job = await vl.rates.live({
+      hotels: ["11111111-1111-4111-8111-111111111111"],
+      channel: "expedia",
+      currency: "EUR",
+      stay: {
+        check_in: "2027-04-20",
+        check_out: "2027-04-22",
+        rooms: [{ adults: 2, children_ages: [] }],
+      },
+    }, { idempotencyKey: "expedia-preview-1" });
+    const completed = await vl.jobs.get(job.job_id);
+    const decoded = completed.result as RatesResponse;
+
+    expect(calls[0].method).toBe("POST");
+    expect(new URL(calls[0].url).pathname).toBe("/v2/rates");
+    expect(calls[0].body).toMatchObject({ channel: "expedia", freshness: "live", currency: "EUR" });
+    expect(calls[0].body).toMatchObject({ hotels: ["11111111-1111-4111-8111-111111111111"] });
+    expect(calls[0].headers.get("idempotency-key")).toBe("expedia-preview-1");
+    expect(decoded.results[0].channel).toBe("expedia");
+    expect(decoded.results[0].rooms?.[0]?.offers?.[0]).toMatchObject({
+      offer_id: "off_t3c8e1a9b4f2d7e6a5c0b",
+      listing_key: "expedia_room:000172",
+      rate_plan_code: "FLEXBB",
+      total: "486.00",
+      payment: null,
+      board: null,
+      tax_total: null,
+      fee_total: null,
+    });
   });
 });

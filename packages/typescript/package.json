@@ -50,7 +50,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "generate": "openapi-typescript ../../spec/openapi.v2.json -o src/generated/schema.ts --root-types --root-types-no-schema-prefix --default-non-nullable false",
+    "generate": "openapi-typescript \"${VISTALINK_OPENAPI_SPEC:-../../spec/openapi.v2.json}\" -o src/generated/schema.ts --root-types --root-types-no-schema-prefix --default-non-nullable false",
     "build": "tsup",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",

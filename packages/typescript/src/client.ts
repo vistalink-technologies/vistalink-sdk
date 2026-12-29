@@ -13,6 +13,25 @@ export type Job = S["Job"];
 export type JobStatus = Job["status"];
 export type Booking = S["Booking"];
 export type BookingStatus = Booking["status"];
+/** Rates results include the Expedia observation channel in this preview. */
+export type RatesResponse = Omit<S["RatesResponse"], "results"> & {
+  results: Array<Omit<S["RateResult"], "channel"> & {
+    channel: S["RateResult"]["channel"] | "expedia" | null;
+  }>;
+};
+type StandardRatesRequest = Omit<S["RatesRequest"], "channel"> & {
+  channel?: Exclude<NonNullable<S["RatesRequest"]["channel"]>, "expedia">;
+};
+/** Expedia is available only for one canonical hotel, a live EUR stay, 2 adults and one room. */
+export type ExpediaRatesRequest = Omit<S["RatesRequest"], "hotels" | "channel" | "freshness" | "currency" | "stay"> & {
+  hotels: [string];
+  channel: "expedia";
+  freshness: "live";
+  currency: "EUR";
+  stay: Omit<S["Stay"], "rooms"> & {
+    rooms: [S["RoomOccupancy"] & { adults: 2; children_ages: [] }];
+  };
+};
 export type PaymentMode = S["Payment"]["mode"];
 export type Quote = S["Quote"];
 export type QuoteStatus = Quote["status"];
@@ -273,6 +292,7 @@ export class VistaLink {
   readonly webhooks: WebhooksResource;
   readonly chat: ChatResource;
   readonly catalog: CatalogResource;
+  readonly packages: PackagesResource;
 
   constructor(opts: VistaLinkOptions = {}) {
     this.baseUrl = (opts.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
@@ -292,7 +312,15 @@ export class VistaLink {
     };
     if (opts.apiKey) headers.Authorization = `Bearer ${opts.apiKey}`;
     this.#headers = headers;
-    this._fetch = retryingFetch(baseFetch, retry, this.sleep);
+    const defaultFetch = retryingFetch(baseFetch, retry, this.sleep);
+    const packageQuoteFetch = retryingFetch(
+      baseFetch,
+      { ...retry, timeoutMs: opts.timeoutMs === undefined ? 150_000 : opts.timeoutMs },
+      this.sleep,
+    );
+    this._fetch = (request) => new URL(request.url).pathname.endsWith("/v2/packages/quotes") && request.method === "POST"
+      ? packageQuoteFetch(request)
+      : defaultFetch(request);
     this.raw = createClient<paths>({ baseUrl: this.baseUrl, headers, fetch: this._fetch });
     this.hotels = new HotelsResource(this);
     this.search = new SearchResource(this);
@@ -304,6 +332,7 @@ export class VistaLink {
     this.webhooks = new WebhooksResource(this);
     this.chat = new ChatResource(this);
     this.catalog = new CatalogResource(this);
+    this.packages = new PackagesResource(this);
   }
 
   /** @internal Build stream headers without exposing defaults on the client object. */
@@ -414,21 +443,30 @@ export class SearchResource extends Resource {
 
 export class RatesResource extends Resource {
   /** `POST /v2/rates` as sent: cached → `RatesResponse` (200), live → `Job` (202). Use `isJob()` to narrow. */
-  get(body: S["RatesRequest"], opts?: IdempotentRequestOptions): Promise<S["RatesResponse"] | Job> {
+  get(body: StandardRatesRequest | ExpediaRatesRequest, opts?: IdempotentRequestOptions): Promise<RatesResponse | Job> {
     const live = body.freshness === "live" || opts?.idempotencyKey !== undefined;
     const params = live ? this.vl._idemParams(opts) : undefined;
-    return this.vl._unwrap(this.vl.raw.POST("/v2/rates", { body, params, signal: opts?.signal, headers: opts?.headers }));
+    const request = this.vl.raw.POST("/v2/rates", {
+      body: body as S["RatesRequest"],
+      params,
+      signal: opts?.signal,
+      headers: opts?.headers,
+    }) as Promise<FetchResult<RatesResponse | Job>>;
+    return this.vl._unwrap(request);
   }
 
   /** Cached rates, sync. Billed per hotel `observed` (or `stale` within `max_age_hours`). */
-  async cached(body: Omit<S["RatesRequest"], "freshness">, opts?: RequestOptions): Promise<S["RatesResponse"]> {
+  async cached(body: Omit<StandardRatesRequest, "freshness">, opts?: RequestOptions): Promise<RatesResponse> {
     const r = await this.get({ ...body, freshness: "cached" }, opts);
     if (isJob(r)) throw new VistaLinkError({ code: "invalid_response", message: "Expected cached rates, got a job", status: 202 });
     return r;
   }
 
   /** Live rates: starts a `rates.live` job (202). Wait with `jobs.wait(job.job_id)`. */
-  async live(body: Omit<S["RatesRequest"], "freshness">, opts?: IdempotentRequestOptions): Promise<Job> {
+  async live(
+    body: Omit<StandardRatesRequest, "freshness"> | Omit<ExpediaRatesRequest, "freshness">,
+    opts?: IdempotentRequestOptions,
+  ): Promise<Job> {
     const r = await this.get({ ...body, freshness: "live" }, opts);
     if (!isJob(r)) throw new VistaLinkError({ code: "invalid_response", message: "Expected a job for live rates", status: 200 });
     return r;
@@ -734,5 +772,52 @@ export class CatalogResource extends Resource {
   /** `GET /v2/openapi.json` — this API's OpenAPI 3.1 document (public). */
   openapi(opts?: RequestOptions): Promise<Record<string, unknown>> {
     return this.vl._unwrap(this.vl.raw.GET("/v2/openapi.json", { ...opts }) as Promise<FetchResult<Record<string, unknown>>>);
+  }
+}
+
+/** Package shopping preview endpoints. Use only with a server that has enabled access for the key. */
+export class PackagesResource extends Resource {
+  /** `GET /v2/packages/availability` — released airport pairs. */
+  availability(opts?: RequestOptions): Promise<S["PackageAvailability"]> {
+    return this.vl._unwrap(
+      this.vl.raw.GET("/v2/packages/availability", { ...opts }) as Promise<FetchResult<S["PackageAvailability"]>>,
+    );
+  }
+
+  /** `GET /v2/packages/providers` — provider input rules and this key's access. */
+  providers(opts?: RequestOptions): Promise<S["Catalogue"]> {
+    return this.vl._unwrap(
+      this.vl.raw.GET("/v2/packages/providers", { ...opts }) as Promise<FetchResult<S["Catalogue"]>>,
+    );
+  }
+
+  /** `POST /v2/packages/coverage` — check one to 100 canonical hotel UUIDs without pricing. */
+  coverage(hotelIds: string[], opts?: RequestOptions): Promise<S["CoverageResponse"]> {
+    return this.vl._unwrap(
+      this.vl.raw.POST("/v2/packages/coverage", { body: { hotel_ids: hotelIds }, ...opts }) as Promise<FetchResult<S["CoverageResponse"]>>,
+    );
+  }
+
+  /** `POST /v2/packages/validate` — validates eligibility without contacting a supplier. */
+  validate(body: S["Trip"], opts?: RequestOptions): Promise<S["Validation"]> {
+    return this.vl._unwrap(
+      this.vl.raw.POST("/v2/packages/validate", { body, ...opts }) as Promise<FetchResult<S["Validation"]>>,
+    );
+  }
+
+  /**
+   * `POST /v2/packages/quotes` — observes flight-and-hotel package offers. The required
+   * `Idempotency-Key` is generated when omitted. Supply and persist `idempotencyKey` when a
+   * retry must survive a process restart. Results are observations and cannot be booked.
+   */
+  quotes(body: S["Trip"], opts?: IdempotentRequestOptions): Promise<S["QuoteResponse"]> {
+    return this.vl._unwrap(
+      this.vl.raw.POST("/v2/packages/quotes", {
+        body,
+        params: this.vl._idemParams(opts),
+        signal: opts?.signal,
+        headers: opts?.headers,
+      }),
+    );
   }
 }
