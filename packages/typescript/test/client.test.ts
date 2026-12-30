@@ -757,7 +757,7 @@ describe("package shopping preview", () => {
           body: {
             request_id: `validate-${provider}`, billing: null, query: batch, access: "available",
             availability_checked: false,
-            maximum_charge: { sku: "rates.ota.live", units: hotelIds.length, amount: "0.034", currency: "USD" },
+            maximum_charge: { sku: "rates.ota.live", units: hotelIds.length, amount: "0.0034", currency: "USD" },
           },
         },
         {

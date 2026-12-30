@@ -128,7 +128,7 @@ def test_package_batch_validates_then_preserves_unknown_result_order(vl, provide
     validation = vl.router.post("/v2/packages/validate").respond(200, json={
         "request_id": "r_validate", "billing": None, "query": trip,
         "access": "available", "availability_checked": False,
-        "maximum_charge": {"sku": "rates.ota.live", "units": len(hotel_ids), "amount": "0.034", "currency": "USD"},
+        "maximum_charge": {"sku": "rates.ota.live", "units": len(hotel_ids), "amount": "0.0034", "currency": "USD"},
     })
     quote_route = vl.router.post("/v2/packages/quotes").respond(200, json={
         "request_id": "r_quote", "billing": None, "truncated": False, "client_reference": None,
