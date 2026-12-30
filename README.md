@@ -117,6 +117,11 @@ from `routes` and call `validate` before sending a billable `quotes` request.
 A listed pair means the search is enabled. Availability for a specific stay
 requires a quote.
 
+For a multi-hotel search, check the exact route and require both
+`access: "available"` and `batch_enabled: true` on that provider in the
+authenticated response. A missing or false flag leaves batch mode off.
+The public availability response describes deployment settings only.
+
 ## Hotel-only Expedia preview
 
 The Expedia preview uses the existing `POST /v2/rates` live-job workflow. It

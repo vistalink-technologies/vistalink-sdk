@@ -7856,6 +7856,11 @@ export interface components {
             provider: string;
             /** Routes */
             routes: string[];
+            /**
+             * Batch Enabled
+             * @default false
+             */
+            batch_enabled?: boolean;
         };
         /** Room */
         Room: {
@@ -7873,6 +7878,11 @@ export interface components {
             provider: string;
             /** Routes */
             routes: string[];
+            /**
+             * Batch Enabled
+             * @default false
+             */
+            batch_enabled?: boolean;
             /** Access */
             access: string;
             /** Destinations */

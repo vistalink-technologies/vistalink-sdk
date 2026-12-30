@@ -25,6 +25,24 @@ def test_auth_header_and_typed_response(vl):
     assert req.headers["x-vistalink-client"].startswith("vistalink-python/")
 
 
+def test_packages_distinguish_public_and_key_batch_access(vl):
+    route = {"provider": "tui_uk", "routes": ["LGW-TFS"]}
+    vl.router.get("/v2/packages/availability").respond(200, json={
+        "request_id": "r1", "billing": None,
+        "providers": [dict(route, batch_enabled=True), {"provider": "easyjet", "routes": ["LTN-BCN"]}],
+    })
+    vl.router.get("/v2/packages/providers").respond(200, json={
+        "request_id": "r2", "billing": None,
+        "providers": [dict(route, access="validation_only", batch_enabled=False, origins=["LGW"],
+                           destinations=["TFS"], market="GB", currency="GBP", rooms=1, adults=2,
+                           children=0, unit_price=None, page_size=None, max_hotels=30,
+                           nights_by_destination={"TFS": [7]})],
+    })
+    public = vl.packages.availability().providers
+    assert [entry.batch_enabled for entry in public] == [True, False]
+    assert vl.packages.providers().providers[0].batch_enabled is False
+
+
 def test_packages_preview_routes_and_required_idempotency(vl):
     hotel_id = "11111111-1111-4111-8111-111111111111"
     providers = vl.router.get("/v2/packages/providers").respond(200, json={

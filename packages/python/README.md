@@ -58,8 +58,8 @@ prices. For validation or quotes, name a property with `hotel_id` or
 `source_hotel_id`, never both, and set `max_hotels=1`. EasyJet and TUI UK
 batches accept 2 to 30 distinct canonical `hotel_ids`. Set `max_hotels` to the
 list length and omit `hotel_id`, `source_hotel_id` and `board`. TUI UK batches
-also omit `check_in`. The API controls whether batch access is enabled for
-your key.
+also omit `check_in`. Read `batch_enabled` from the authenticated provider response.
+A missing flag defaults to false. Check the exact route before validation.
 
 The preview search can take about 130 seconds. The clients use a 150-second
 per-request timeout on package quote calls when they manage the HTTP client.
@@ -122,13 +122,26 @@ batch_trip = {
     "hotel_ids": hotel_ids,
     "max_hotels": len(hotel_ids),
 }
-validation = preview.packages.validate(batch_trip)
-if validation.access == "available":
-    batch_quotes = preview.packages.quotes(
-        batch_trip,
-        idempotency_key=os.environ["PACKAGE_BATCH_IDEMPOTENCY_KEY"],
-    )
-    print(batch_quotes.hotel_results)
+with VistaLink(
+    api_key=os.environ["VISTALINK_API_KEY"],
+    base_url=os.environ["VISTALINK_BASE_URL"],
+    timeout=150.0,
+) as preview:
+    sources = preview.packages.providers().providers
+    pair = f"{batch_trip['origin']}-{batch_trip['destination']}"
+    if not any(
+        entry.provider == batch_trip["provider"] and entry.access == "available"
+        and entry.batch_enabled is True and pair in entry.routes
+        for entry in sources
+    ):
+        raise RuntimeError("Batch unavailable for this key or route")
+    validation = preview.packages.validate(batch_trip)
+    if validation.access == "available":
+        batch_quotes = preview.packages.quotes(
+            batch_trip,
+            idempotency_key=os.environ["PACKAGE_BATCH_IDEMPOTENCY_KEY"],
+        )
+        print(batch_quotes.hotel_results)
 ```
 
 ## Hotel-only Expedia preview

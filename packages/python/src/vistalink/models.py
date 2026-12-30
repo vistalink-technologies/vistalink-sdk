@@ -4493,6 +4493,7 @@ class ReleasedSource(BaseModel):
     )
     provider: Annotated[str, Field(title="Provider")]
     routes: Annotated[list[str], Field(title="Routes")]
+    batch_enabled: Annotated[bool | None, Field(title="Batch Enabled")] = False
 
 
 class Room(BaseModel):
@@ -4523,6 +4524,7 @@ class Source(BaseModel):
         ),
     ]
     routes: Annotated[list[str], Field(title="Routes")]
+    batch_enabled: Annotated[bool | None, Field(title="Batch Enabled")] = False
     access: Annotated[str, Field(title="Access")]
     destinations: Annotated[list[Destination], Field(title="Destinations")]
     origins: Annotated[list[Origin], Field(title="Origins")]
