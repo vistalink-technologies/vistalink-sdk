@@ -4601,6 +4601,15 @@ class Trip(BaseModel):
         Field(max_length=500, min_length=1, pattern="^\\S+$", title="Source Hotel Id"),
     ] = None
     hotel_id: Annotated[str | None, Field(title="Hotel Id")] = None
+    hotel_ids: Annotated[
+        list[str] | None,
+        Field(
+            description="Distinct canonical hotel IDs for one easyJet or TUI UK trip when batching is enabled.",
+            max_length=30,
+            min_length=2,
+            title="Hotel Ids",
+        ),
+    ] = None
     board: Annotated[
         Literal["none", "self_catering", "breakfast", "half", "full", "all_inclusive"]
         | None,
@@ -4631,6 +4640,17 @@ class Validation(BaseModel):
     access: Annotated[str, Field(title="Access")]
     availability_checked: Annotated[Literal[False], Field(title="Availability Checked")]
     maximum_charge: Billing | None
+
+
+class HotelQuoteResult(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    hotel_id: Annotated[str, Field(title="Hotel Id")]
+    source_hotel_id: Annotated[str, Field(title="Source Hotel Id")]
+    status: Annotated[Literal["offers", "unknown"], Field(title="Status")]
+    offer_count: Annotated[int, Field(title="Offer Count")]
+    reason: Annotated[str | None, Field(title="Reason")] = None
 
 
 class AmenityList(BaseModel):
@@ -6866,6 +6886,13 @@ class QuoteResponse(BaseModel):
     client_reference: Annotated[str | None, Field(title="Client Reference")]
     status: Annotated[Literal["offers", "unknown"], Field(title="Status")]
     offers: Annotated[list[PublicObservation], Field(title="Offers")]
+    hotel_results: Annotated[
+        list[HotelQuoteResult] | None,
+        Field(
+            description="Per-hotel results in the same order as the requested hotel_ids.",
+            title="Hotel Results",
+        ),
+    ] = None
     complete: Annotated[Literal[False], Field(title="Complete")]
     cached: Annotated[bool | None, Field(title="Cached")]
     coverage: Coverage | None

@@ -734,6 +734,109 @@ describe("package shopping preview", () => {
     expect(calls[0].body).not.toHaveProperty("source_hotel_id");
   });
 
+  it("validates easyJet and TUI UK batches before one ordered quote request", async () => {
+    const hotelIds = [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222",
+    ];
+    const replies = ["easyjet", "tui_uk"].flatMap((provider) => {
+      const batch = {
+        provider,
+        origin: provider === "tui_uk" ? "LGW" : "LTN",
+        destination: "TFS",
+        departure_date: "2027-10-12",
+        nights: 7,
+        rooms: [{ adults: 2, children_ages: [] }],
+        currency: "GBP",
+        max_hotels: hotelIds.length,
+        hotel_ids: hotelIds,
+      };
+      return [
+        {
+          status: 200,
+          body: {
+            request_id: `validate-${provider}`, billing: null, query: batch, access: "available",
+            availability_checked: false,
+            maximum_charge: { sku: "rates.ota.live", units: hotelIds.length, amount: "0.0034", currency: "USD" },
+          },
+        },
+        {
+          status: 200,
+          body: {
+            request_id: `quote-${provider}`, billing: null, truncated: false, client_reference: null,
+            status: "unknown", offers: [],
+            hotel_results: hotelIds.map((hotel_id, index) => ({
+              hotel_id,
+              source_hotel_id: provider === "tui_uk" ? (index ? "222222" : "111111") : (index ? "/hotel-two" : "/hotel-one"),
+              status: "unknown", offer_count: 0, reason: "no_exact_offer_on_page",
+            })),
+            complete: false, cached: false, coverage: null, reason: "no_exact_offer_on_page", retry_after_s: null,
+          },
+        },
+      ];
+    });
+    const { vl, calls } = make(replies);
+
+    for (const provider of ["easyjet", "tui_uk"] as const) {
+      const batch = {
+        provider,
+        origin: provider === "tui_uk" ? "LGW" : "LTN",
+        destination: "TFS",
+        departure_date: "2027-10-12",
+        nights: 7,
+        rooms: [{ adults: 2, children_ages: [] }],
+        currency: "GBP" as const,
+        max_hotels: hotelIds.length,
+        hotel_ids: hotelIds,
+      };
+      const validation = await vl.packages.validate(batch);
+      expect(validation.access).toBe("available");
+      expect(validation.maximum_charge?.units).toBe(hotelIds.length);
+      const response = await vl.packages.quotes(batch, { idempotencyKey: `batch-${provider}` });
+      expect(response.billing).toBeNull();
+      expect(response.reason).toBe("no_exact_offer_on_page");
+      expect(response.hotel_results?.map((row) => row.hotel_id)).toEqual(hotelIds);
+      expect(response.hotel_results?.every((row) => row.status === "unknown" && row.offer_count === 0)).toBe(true);
+    }
+
+    expect(calls.map((call) => `${call.method} ${new URL(call.url).pathname}`)).toEqual([
+      "POST /v2/packages/validate",
+      "POST /v2/packages/quotes",
+      "POST /v2/packages/validate",
+      "POST /v2/packages/quotes",
+    ]);
+    expect(calls[1].body).toMatchObject({ provider: "easyjet", max_hotels: 2, hotel_ids: hotelIds });
+    expect(calls[3].body).toMatchObject({ provider: "tui_uk", max_hotels: 2, hotel_ids: hotelIds });
+    expect(calls[1].body).not.toHaveProperty("hotel_id");
+    expect(calls[1].body).not.toHaveProperty("source_hotel_id");
+    expect(calls[3].body).not.toHaveProperty("check_in");
+  });
+
+  it("does not automatically retry a batch quote", async () => {
+    const batch = {
+      provider: "tui_uk",
+      origin: "LGW",
+      destination: "TFS",
+      departure_date: "2027-10-12",
+      nights: 7,
+      rooms: [{ adults: 2, children_ages: [] }],
+      currency: "GBP" as const,
+      max_hotels: 2,
+      hotel_ids: [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222",
+      ],
+    };
+    const { vl, calls, sleeps } = make([
+      { status: 503, body: { error: { code: "unavailable", message: "retry" } } },
+    ]);
+
+    await expect(vl.packages.quotes(batch, { idempotencyKey: "saved-batch-1" })).rejects.toBeInstanceOf(VistaLinkError);
+
+    expect(calls).toHaveLength(1);
+    expect(sleeps).toEqual([]);
+  });
+
   it("generates and reuses an Idempotency-Key for quotes on a retry", async () => {
     const { vl, calls } = make([
       { status: 503, body: { error: { code: "unavailable", message: "retry" } } },

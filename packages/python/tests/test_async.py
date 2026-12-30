@@ -69,6 +69,27 @@ async def test_async_package_coverage_posts_canonical_hotel_ids(avl):
     assert json.loads(route.calls.last.request.content) == {"hotel_ids": hotel_ids}
 
 
+async def test_async_package_batch_quote_does_not_automatically_retry(avl, sleeps):
+    hotel_ids = [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222",
+    ]
+    trip = {
+        "provider": "tui_uk", "origin": "LGW", "destination": "TFS", "departure_date": "2027-10-12",
+        "nights": 7, "rooms": [{"adults": 2, "children_ages": []}], "currency": "GBP",
+        "max_hotels": len(hotel_ids), "hotel_ids": hotel_ids,
+    }
+    route = avl.router.post("/v2/packages/quotes").respond(503, json={
+        "error": {"code": "unavailable", "message": "retry"},
+    })
+
+    with pytest.raises(VistaLinkError):
+        await avl.packages.quotes(trip, idempotency_key="saved-batch-async-1")
+
+    assert route.call_count == 1
+    assert sleeps == []
+
+
 async def test_async_free_live_daily_cap_returns_immediately_with_quota_details(avl, sleeps):
     route = avl.router.post("/v2/rates")
     details = {

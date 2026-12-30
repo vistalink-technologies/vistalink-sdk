@@ -107,6 +107,8 @@ class Spec:
     raw: bool = False
     #: ``path`` is an absolute URL fetched without the API key (signed result links).
     anonymous: bool = False
+    #: Whether the client may retry this call automatically.
+    auto_retry: bool = True
 
     @property
     def repeatable(self) -> bool:
@@ -196,8 +198,9 @@ def package_validate(body: Body) -> Spec:
 
 
 def package_quotes(body: Body, idempotency_key: str | None) -> Spec:
-    return Spec("POST", "/v2/packages/quotes", {200: model(m.QuoteResponse)}, json=dump(body),
-                idempotency_key=_idem(idempotency_key))
+    payload = dump(body)
+    return Spec("POST", "/v2/packages/quotes", {200: model(m.QuoteResponse)}, json=payload,
+                idempotency_key=_idem(idempotency_key), auto_retry=payload.get("hotel_ids") is None)
 
 
 def rates(body: Body, idempotency_key: str | None) -> Spec:

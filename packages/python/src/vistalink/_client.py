@@ -69,8 +69,9 @@ class VistaLink:
         if timeout is None and self._owns_client and spec.method == "POST" and spec.path == "/v2/packages/quotes":
             timeout = 150.0
         request_options = {"timeout": timeout} if timeout is not None else {}
-        for attempt in range(self._retry.max_retries + 1):
-            last = attempt >= self._retry.max_retries
+        attempts = self._retry.max_retries + 1 if spec.auto_retry else 1
+        for attempt in range(attempts):
+            last = attempt >= attempts - 1
             try:
                 response = self._http.request(spec.method, url, json=spec.json, params=spec.params, headers=headers, **request_options)
             except httpx.TimeoutException as exc:

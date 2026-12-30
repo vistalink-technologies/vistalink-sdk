@@ -55,7 +55,11 @@ yet. Quote results are observations and cannot be booked.
 Coverage accepts one to 100 canonical hotel UUID strings and reports each
 eligible provider as `mapped`, `unmapped` or `ambiguous`. It does not request
 prices. For validation or quotes, name a property with `hotel_id` or
-`source_hotel_id`, never both, and set `max_hotels=1`.
+`source_hotel_id`, never both, and set `max_hotels=1`. EasyJet and TUI UK
+batches accept 2 to 30 distinct canonical `hotel_ids`. Set `max_hotels` to the
+list length and omit `hotel_id`, `source_hotel_id` and `board`. TUI UK batches
+also omit `check_in`. The API controls whether batch access is enabled for
+your key.
 
 The preview search can take about 130 seconds. The clients use a 150-second
 per-request timeout on package quote calls when they manage the HTTP client.
@@ -93,6 +97,38 @@ with VistaLink(
             idempotency_key=os.environ["PACKAGE_SEARCH_IDEMPOTENCY_KEY"],
         )
     print(coverage.results)
+```
+
+For a batch, call `validate()` first and only quote when `access` is
+`available`. The response's `hotel_results` follows the requested `hotel_ids`
+order, and `unknown` results are not charged. Batch quote calls use one HTTP
+attempt and are never split. Persist the exact body and `idempotency_key`
+before quoting, then reuse both for an explicit retry after an uncertain
+result.
+
+```python
+hotel_ids = [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222",
+]
+batch_trip = {
+    "provider": "tui_uk",
+    "origin": "LGW",
+    "destination": "TFS",
+    "departure_date": "2027-10-12",
+    "nights": 7,
+    "rooms": [{"adults": 2, "children_ages": []}],
+    "currency": "GBP",
+    "hotel_ids": hotel_ids,
+    "max_hotels": len(hotel_ids),
+}
+validation = preview.packages.validate(batch_trip)
+if validation.access == "available":
+    batch_quotes = preview.packages.quotes(
+        batch_trip,
+        idempotency_key=os.environ["PACKAGE_BATCH_IDEMPOTENCY_KEY"],
+    )
+    print(batch_quotes.hotel_results)
 ```
 
 ## Hotel-only Expedia preview
