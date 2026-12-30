@@ -54,7 +54,8 @@ without requesting prices. For validation and quotes, `hotel_id` and
 requires `max_hotels: 1`. EasyJet and TUI UK batches accept 2 to 30 distinct
 canonical `hotel_ids`. Set `max_hotels` to the list length and omit
 `hotel_id`, `source_hotel_id` and `board`. TUI UK batches also omit `check_in`.
-The API controls whether the batch gate is enabled for your key.
+Read `batch_enabled` from the authenticated provider response. Require an
+explicit `true` for the provider and check that its routes include your pair.
 
 Package quotes can take about 130 seconds. The client uses a 150-second
 per-attempt timeout for that route by default. An explicit `timeoutMs` overrides
@@ -116,6 +117,11 @@ const batchTrip: Parameters<typeof preview.packages.validate>[0] = {
   hotel_ids: hotelIds,
   max_hotels: hotelIds.length,
 };
+const source = providers.providers.find((entry) => entry.provider === batchTrip.provider);
+if (source?.access !== "available" || source.batch_enabled !== true ||
+    !source.routes.includes(`${batchTrip.origin}-${batchTrip.destination}`)) {
+  throw new Error("Batch unavailable for this key or route");
+}
 const batchCheck = await preview.packages.validate(batchTrip);
 if (batchCheck.access === "available") {
   const batchQuotes = await preview.packages.quotes(batchTrip, {

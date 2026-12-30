@@ -96,6 +96,11 @@ Coverage takes one to 100 canonical hotel UUIDs and returns each eligible
 provider's `mapped`, `unmapped` or `ambiguous` status without requesting prices.
 For `validate` and `quotes`, an exact trip may name `hotel_id` or
 `source_hotel_id`, never both, and must set `max_hotels` to `1`.
+Check the exact route in `packages providers --json`. Use a batch only when
+the same provider returns `access: "available"` and `batch_enabled: true`.
+Treat a missing flag as disabled. Public availability alone cannot confirm
+access for your key.
+
 EasyJet and TUI UK batch trips can instead supply 2 to 30 distinct canonical
 `hotel_ids`, with `max_hotels` equal to the list length. Omit `hotel_id`,
 `source_hotel_id` and `board`, and omit `check_in` for TUI UK. Validate the

@@ -654,6 +654,22 @@ describe("package shopping preview", () => {
     client_reference: "ada-preview-1",
   };
 
+  it("keeps batch access for the current key separate from public availability", async () => {
+    const source = { provider: "tui_uk", routes: ["LGW-TFS"] };
+    const { vl } = make([
+      { status: 200, body: { request_id: "r1", billing: null, providers: [
+        { ...source, batch_enabled: true }, { provider: "easyjet", routes: ["LTN-BCN"] },
+      ] } },
+      { status: 200, body: { request_id: "r2", billing: null, providers: [
+        { ...source, access: "validation_only", batch_enabled: false },
+      ] } },
+    ]);
+    const released = await vl.packages.availability();
+    expect(released.providers.filter((p) => p.batch_enabled === true).map((p) => p.provider)).toEqual(["tui_uk"]);
+    const keyed = await vl.packages.providers();
+    expect(keyed.providers[0]?.batch_enabled).toBe(false);
+  });
+
   it("calls providers, free validation and quotes with a required reusable key", async () => {
     const { vl, calls } = make([
       { status: 200, body: { request_id: "r1", billing: null, providers: [] } },

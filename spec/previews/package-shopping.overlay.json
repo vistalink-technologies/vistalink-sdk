@@ -843,6 +843,11 @@
             },
             "type": "array",
             "title": "Routes"
+          },
+          "batch_enabled": {
+            "type": "boolean",
+            "title": "Batch Enabled",
+            "default": false
           }
         },
         "type": "object",
@@ -890,6 +895,11 @@
             },
             "type": "array",
             "title": "Routes"
+          },
+          "batch_enabled": {
+            "type": "boolean",
+            "title": "Batch Enabled",
+            "default": false
           },
           "access": {
             "type": "string",

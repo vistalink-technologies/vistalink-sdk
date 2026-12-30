@@ -16,8 +16,13 @@ const trip = {
 
 describe("packages CLI preview", () => {
   it("discovers released airport pairs", async () => {
-    const h = harness(() => ({ status: 200, body: { providers: [] } }));
+    const providers = [
+      { provider: "tui_uk", routes: ["LGW-TFS"], batch_enabled: true },
+      { provider: "easyjet", routes: ["LTN-BCN"], batch_enabled: false },
+    ];
+    const h = harness(() => ({ status: 200, body: { providers } }));
     expect(await h.run(["packages", "availability", "--json"])).toBe(0);
+    expect(JSON.parse(h.out).providers).toEqual(providers);
     expect(h.sent[0].url.pathname).toBe("/v2/packages/availability");
   });
 
