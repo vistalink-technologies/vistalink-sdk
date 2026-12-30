@@ -318,9 +318,19 @@ export class VistaLink {
       { ...retry, timeoutMs: opts.timeoutMs === undefined ? 150_000 : opts.timeoutMs },
       this.sleep,
     );
-    this._fetch = (request) => new URL(request.url).pathname.endsWith("/v2/packages/quotes") && request.method === "POST"
-      ? packageQuoteFetch(request)
-      : defaultFetch(request);
+    const packageBatchQuoteFetch = retryingFetch(
+      baseFetch,
+      { ...retry, maxRetries: 0, timeoutMs: opts.timeoutMs === undefined ? 150_000 : opts.timeoutMs },
+      this.sleep,
+    );
+    this._fetch = async (request) => {
+      if (new URL(request.url).pathname.endsWith("/v2/packages/quotes") && request.method === "POST") {
+        const body = await request.clone().json().catch(() => null) as { hotel_ids?: unknown } | null;
+        // A batch is one billable observation. Let callers retry it explicitly with its saved key.
+        return Array.isArray(body?.hotel_ids) ? packageBatchQuoteFetch(request) : packageQuoteFetch(request);
+      }
+      return defaultFetch(request);
+    };
     this.raw = createClient<paths>({ baseUrl: this.baseUrl, headers, fetch: this._fetch });
     this.hotels = new HotelsResource(this);
     this.search = new SearchResource(this);

@@ -7833,6 +7833,11 @@ export interface components {
             /** Offers */
             offers: components["schemas"]["PublicObservation"][];
             /**
+             * Hotel Results
+             * @description Per-hotel results in the same order as the requested hotel_ids.
+             */
+            hotel_results?: components["schemas"]["HotelQuoteResult"][] | null;
+            /**
              * Complete
              * @constant
              */
@@ -7965,6 +7970,11 @@ export interface components {
             source_hotel_id?: string | null;
             /** Hotel Id */
             hotel_id?: string | null;
+            /**
+             * Hotel Ids
+             * @description Distinct canonical hotel IDs for one easyJet or TUI UK trip when batching is enabled.
+             */
+            hotel_ids?: string[] | null;
             /** Board */
             board?: ("none" | "self_catering" | "breakfast" | "half" | "full" | "all_inclusive") | null;
             /**
@@ -7995,6 +8005,25 @@ export interface components {
              */
             availability_checked: false;
             maximum_charge: components["schemas"]["Billing"] | null;
+        };
+        /** HotelQuoteResult */
+        HotelQuoteResult: {
+            /**
+             * Hotel Id
+             * Format: uuid
+             */
+            hotel_id: string;
+            /** Source Hotel Id */
+            source_hotel_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "offers" | "unknown";
+            /** Offer Count */
+            offer_count: number;
+            /** Reason */
+            reason?: string | null;
         };
     };
     responses: never;
@@ -8163,6 +8192,7 @@ export type HotelCoverage = components['schemas']['HotelCoverage'];
 export type CoverageResponse = components['schemas']['CoverageResponse'];
 export type Trip = components['schemas']['Trip'];
 export type Validation = components['schemas']['Validation'];
+export type HotelQuoteResult = components['schemas']['HotelQuoteResult'];
 export type $defs = Record<string, never>;
 export interface operations {
     resolveHotels: {

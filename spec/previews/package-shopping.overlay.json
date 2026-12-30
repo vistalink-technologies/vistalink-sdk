@@ -751,6 +751,21 @@
             "type": "array",
             "title": "Offers"
           },
+          "hotel_results": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HotelQuoteResult"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hotel Results",
+            "description": "Per-hotel results in the same order as the requested hotel_ids."
+          },
           "complete": {
             "type": "boolean",
             "const": false,
@@ -1149,6 +1164,24 @@
             ],
             "title": "Hotel Id"
           },
+          "hotel_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array",
+                "maxItems": 30,
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hotel Ids",
+            "description": "Distinct canonical hotel IDs for one easyJet or TUI UK trip when batching is enabled."
+          },
           "board": {
             "anyOf": [
               {
@@ -1253,6 +1286,50 @@
           "maximum_charge"
         ],
         "title": "Validation"
+      },
+      "HotelQuoteResult": {
+        "properties": {
+          "hotel_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Hotel Id"
+          },
+          "source_hotel_id": {
+            "type": "string",
+            "title": "Source Hotel Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "offers",
+              "unknown"
+            ],
+            "title": "Status"
+          },
+          "offer_count": {
+            "type": "integer",
+            "title": "Offer Count"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hotel_id",
+          "source_hotel_id",
+          "status",
+          "offer_count"
+        ],
+        "title": "HotelQuoteResult"
       }
     }
   }

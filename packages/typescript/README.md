@@ -51,7 +51,10 @@ cannot be submitted to the booking endpoint.
 and reports `mapped`, `unmapped` or `ambiguous` for each eligible provider
 without requesting prices. For validation and quotes, `hotel_id` and
 `source_hotel_id` are mutually exclusive. Either exact property reference
-requires `max_hotels: 1`.
+requires `max_hotels: 1`. EasyJet and TUI UK batches accept 2 to 30 distinct
+canonical `hotel_ids`. Set `max_hotels` to the list length and omit
+`hotel_id`, `source_hotel_id` and `board`. TUI UK batches also omit `check_in`.
+The API controls whether the batch gate is enabled for your key.
 
 Package quotes can take about 130 seconds. The client uses a 150-second
 per-attempt timeout for that route by default. An explicit `timeoutMs` overrides
@@ -90,8 +93,37 @@ if (validation.access === "available") {
 console.log(coverage.results);
 ```
 
-The TypeScript client generates a key when one is omitted. Pass a persisted
-`idempotencyKey` to reuse it across separate process runs.
+For a batch, call `validate` first and only quote when `access` is `available`.
+The response's `hotel_results` follows the requested `hotel_ids` order, and
+`unknown` results are not charged. Batch quote calls use one HTTP attempt and
+are never split. The TypeScript client generates a key when one is omitted.
+Persist the exact body and `idempotencyKey` before quoting, then reuse both for
+an explicit retry after an uncertain result.
+
+```ts
+const hotelIds = [
+  "11111111-1111-4111-8111-111111111111",
+  "22222222-2222-4222-8222-222222222222",
+];
+const batchTrip: Parameters<typeof preview.packages.validate>[0] = {
+  provider: "tui_uk",
+  origin: "LGW",
+  destination: "TFS",
+  departure_date: "2027-10-12",
+  nights: 7,
+  rooms: [{ adults: 2, children_ages: [] }],
+  currency: "GBP",
+  hotel_ids: hotelIds,
+  max_hotels: hotelIds.length,
+};
+const batchCheck = await preview.packages.validate(batchTrip);
+if (batchCheck.access === "available") {
+  const batchQuotes = await preview.packages.quotes(batchTrip, {
+    idempotencyKey: process.env.PACKAGE_BATCH_IDEMPOTENCY_KEY!,
+  });
+  console.log(batchQuotes.hotel_results);
+}
+```
 
 ## Hotel-only Expedia preview
 

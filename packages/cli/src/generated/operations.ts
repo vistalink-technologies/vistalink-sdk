@@ -1078,6 +1078,12 @@ export const OPERATIONS: Operation[] = [
         "description": ""
       },
       {
+        "name": "hotel_ids",
+        "kind": "list",
+        "required": false,
+        "description": "Distinct canonical hotel IDs for one easyJet or TUI UK trip when batching is enabled."
+      },
+      {
         "name": "board",
         "kind": "string",
         "required": false,
@@ -1176,6 +1182,12 @@ export const OPERATIONS: Operation[] = [
         "kind": "string",
         "required": false,
         "description": ""
+      },
+      {
+        "name": "hotel_ids",
+        "kind": "list",
+        "required": false,
+        "description": "Distinct canonical hotel IDs for one easyJet or TUI UK trip when batching is enabled."
       },
       {
         "name": "board",

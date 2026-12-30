@@ -111,6 +111,72 @@ def test_package_quote_response_keeps_canonical_hotel_id(vl):
     assert body(route.calls.last)["max_hotels"] == 1
 
 
+@pytest.mark.parametrize("provider,origin,source_ids", [
+    ("easyjet", "LTN", ["/hotel-one", "/hotel-two"]),
+    ("tui_uk", "LGW", ["111111", "222222"]),
+])
+def test_package_batch_validates_then_preserves_unknown_result_order(vl, provider, origin, source_ids):
+    hotel_ids = [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222",
+    ]
+    trip = {
+        "provider": provider, "origin": origin, "destination": "TFS", "departure_date": "2027-10-12",
+        "nights": 7, "rooms": [{"adults": 2, "children_ages": []}], "currency": "GBP",
+        "max_hotels": len(hotel_ids), "hotel_ids": hotel_ids,
+    }
+    validation = vl.router.post("/v2/packages/validate").respond(200, json={
+        "request_id": "r_validate", "billing": None, "query": trip,
+        "access": "available", "availability_checked": False,
+        "maximum_charge": {"sku": "rates.ota.live", "units": len(hotel_ids), "amount": "0.034", "currency": "USD"},
+    })
+    quote_route = vl.router.post("/v2/packages/quotes").respond(200, json={
+        "request_id": "r_quote", "billing": None, "truncated": False, "client_reference": None,
+        "status": "unknown", "offers": [],
+        "hotel_results": [
+            {"hotel_id": hotel_id, "source_hotel_id": source_id, "status": "unknown",
+             "offer_count": 0, "reason": "no_exact_offer_on_page"}
+            for hotel_id, source_id in zip(hotel_ids, source_ids, strict=True)
+        ],
+        "complete": False, "cached": False, "coverage": None,
+        "reason": "no_exact_offer_on_page", "retry_after_s": None,
+    })
+
+    check = vl.packages.validate(trip)
+    assert check.access == "available"
+    assert check.maximum_charge.units == len(hotel_ids)
+    response = vl.packages.quotes(trip, idempotency_key=f"batch-{provider}")
+
+    assert response.billing is None
+    assert response.reason == "no_exact_offer_on_page"
+    assert [row.hotel_id for row in response.hotel_results] == hotel_ids
+    assert all(row.status == "unknown" and row.offer_count == 0 for row in response.hotel_results)
+    assert body(validation.calls.last) == trip
+    assert body(quote_route.calls.last) == trip
+    assert quote_route.calls.last.request.headers["idempotency-key"] == f"batch-{provider}"
+
+
+def test_package_batch_quote_does_not_automatically_retry(vl, sleeps):
+    hotel_ids = [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222",
+    ]
+    trip = {
+        "provider": "easyjet", "origin": "LTN", "destination": "TFS", "departure_date": "2027-10-12",
+        "nights": 7, "rooms": [{"adults": 2, "children_ages": []}], "currency": "GBP",
+        "max_hotels": len(hotel_ids), "hotel_ids": hotel_ids,
+    }
+    route = vl.router.post("/v2/packages/quotes").respond(503, json={
+        "error": {"code": "unavailable", "message": "retry"},
+    })
+
+    with pytest.raises(VistaLinkError):
+        vl.packages.quotes(trip, idempotency_key="saved-batch-1")
+
+    assert route.call_count == 1
+    assert sleeps == []
+
+
 def test_expedia_live_request_and_job_result_deserialization(vl):
     hotel_id = "11111111-1111-4111-8111-111111111111"
     room_id = "22222222-2222-4222-8222-222222222222"

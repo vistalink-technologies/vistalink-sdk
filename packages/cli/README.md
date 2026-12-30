@@ -96,10 +96,17 @@ Coverage takes one to 100 canonical hotel UUIDs and returns each eligible
 provider's `mapped`, `unmapped` or `ambiguous` status without requesting prices.
 For `validate` and `quotes`, an exact trip may name `hotel_id` or
 `source_hotel_id`, never both, and must set `max_hotels` to `1`.
+EasyJet and TUI UK batch trips can instead supply 2 to 30 distinct canonical
+`hotel_ids`, with `max_hotels` equal to the list length. Omit `hotel_id`,
+`source_hotel_id` and `board`, and omit `check_in` for TUI UK. Validate the
+batch first and quote only when access is available. The response includes
+ordered `hotel_results`; unknown results are not charged. Batch quote requests
+are neither split nor automatically retried.
 
 Save the exact request body and key before a billable quote search. Reuse both
-when retrying. `--timeout` is per HTTP attempt, and the default 150 seconds
-covers the preview's roughly 130-second search deadline.
+when explicitly retrying after an uncertain result. `--timeout` is per HTTP
+attempt, and the default 150 seconds covers the preview's roughly 130-second
+search deadline.
 
 Use `vistalink rates <ids…> --live` for a single-stay live rates request. Free
 test keys can request the direct channel with up to 10
