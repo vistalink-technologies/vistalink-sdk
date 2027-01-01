@@ -356,3 +356,27 @@ pnpm run generate   # src/generated/schema.ts from ../../spec/openapi.v2.json
 pnpm test           # vitest, mocked fetch
 pnpm build          # tsup → dist/ (ESM + CJS + d.ts)
 ```
+
+## Reconcile inventory
+
+Use a preview client with rates access and the search scope for identifier
+lookups. Replace the sample values with your own.
+
+```typescript
+const rows = await vl.packages.reconcile([
+  { reference: "property-97", identifier: { booking_hotel_id: "8244638" } },
+  { reference: "property-98", hotel_id: "11111111-1111-4111-8111-111111111111" },
+]);
+for (const row of rows) {
+  if (row.coverage?.providers.tui_uk?.status === "mapped") {
+    console.log(row.reference, row.coverage.hotel_id, row.coverage_request_id);
+  }
+}
+```
+
+Local references stay in the SDK. UUID-only imports skip resolution.
+Exact and verified matches share coverage requests in groups of up to
+100 distinct IDs. A probable match stays available for manual review with
+no coverage result. The SDK preserves input order and returns request IDs
+for troubleshooting. An unavailable provider or a failed lookup cannot
+establish an unmapped property. No price request is made.

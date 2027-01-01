@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import time
-from typing import Any, Callable, Iterable, Iterator, Mapping
+from typing import Any, Callable, Iterable, Iterator, Mapping, Sequence
 
 import httpx
 
 from . import _base as b
+from . import _reconcile
 from . import models as m
 from . import webhooks as _webhooks
 from ._errors import VistaLinkError
@@ -243,6 +244,17 @@ class Packages(_Resource):
     def coverage(self, hotel_ids: list[str]) -> m.CoverageResponse:
         """Check reviewed package mappings for one to 100 canonical hotel IDs."""
         return self._c._send(b.package_coverage(hotel_ids))
+
+    def reconcile(self, rows: Sequence[_reconcile.InventoryRow]) -> list[_reconcile.ReconciledHotel]:
+        """Resolve local inventory, then check exact and verified matches without quoting."""
+        references, identifiers = _reconcile.inputs(rows)
+        resolved = self._c.hotels.resolve({"identifiers": identifiers}) if identifiers else None
+        joined = _reconcile.Reconciliation(references, resolved)
+        for start in range(0, len(joined.ids), 100):
+            batch = joined.ids[start:start + 100]
+            response = self.coverage(batch)
+            joined.add(batch, response)
+        return joined.results()
 
     def validate(self, body: b.Body) -> m.Validation:
         """Validate eligibility and maximum charge without contacting a supplier."""

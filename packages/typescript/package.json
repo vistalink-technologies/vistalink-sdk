@@ -51,7 +51,7 @@
   ],
   "scripts": {
     "generate": "openapi-typescript \"${VISTALINK_OPENAPI_SPEC:-../../spec/openapi.v2.json}\" -o src/generated/schema.ts --root-types --root-types-no-schema-prefix --default-non-nullable false",
-    "build": "tsup",
+    "build": "tsup && node scripts/check-exports.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "pnpm run typecheck && pnpm run build && pnpm run test"
