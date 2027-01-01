@@ -17,11 +17,14 @@ from ._base import (
 )
 from ._client import VistaLink
 from ._errors import VistaLinkError, WebhookVerificationError
+from ._reconcile import InventoryRow, ReconciledHotel
 from ._retry import RetryConfig, parse_retry_after
 
 __all__ = [
     "VistaLink",
     "AsyncVistaLink",
+    "InventoryRow",
+    "ReconciledHotel",
     "VistaLinkError",
     "WebhookVerificationError",
     "RetryConfig",

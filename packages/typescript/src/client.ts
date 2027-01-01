@@ -1,14 +1,29 @@
-import createClient, { type Client } from "openapi-fetch";
+import openapiFetch, { type Client } from "openapi-fetch";
 import type { components, paths } from "./generated/schema.js";
 import { VistaLinkError } from "./errors.js";
 import { DEFAULT_RETRY, type RetryOptions, retryingFetch, sleep as defaultSleep, type Sleep } from "./retry.js";
 import { paginate, paginateItems } from "./pagination.js";
 import { verifyWebhook, type HeadersLike, type VerifyOptions, type WebhookEvent } from "./webhooks.js";
 
+// The CommonJS build can receive the dependency's module object as its default.
+const createClient: typeof openapiFetch = typeof openapiFetch === "function"
+  ? openapiFetch
+  : (openapiFetch as { default: typeof openapiFetch }).default;
+
 export const SDK_VERSION = "2.13.4";
 export const DEFAULT_BASE_URL = "https://api.vistalink.com";
 
 type S = components["schemas"];
+export type PackageReconcileRow =
+  | { reference: string; identifier: S["HotelIdentifier"]; hotel_id?: never }
+  | { reference: string; hotel_id: string; identifier?: never };
+export interface PackageReconcileResult {
+  reference: string;
+  resolution: S["ResolveResult"] | null;
+  coverage: S["HotelCoverage"] | null;
+  resolve_request_id: string | null;
+  coverage_request_id: string | null;
+}
 export type Job = S["Job"];
 export type JobStatus = Job["status"];
 export type Booking = S["Booking"];
@@ -415,8 +430,38 @@ class Resource {
   constructor(protected readonly vl: VistaLink) {}
 }
 
+const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isCanonicalUuid(value: string): boolean {
+  return CANONICAL_UUID.test(value);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function invalidReconcileResponse(message: string): VistaLinkError {
+  return new VistaLinkError({ code: "invalid_response", message, status: 0 });
+}
+
+function requireRequestId(value: unknown, request: string): string {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    throw invalidReconcileResponse(`${request} omitted its request ID`);
+  }
+  return value;
+}
+
+function copyHotelCoverage(coverage: S["HotelCoverage"]): S["HotelCoverage"] {
+  return {
+    hotel_id: coverage.hotel_id,
+    providers: Object.fromEntries(
+      Object.entries(coverage.providers).map(([provider, value]) => [provider, { ...value }]),
+    ),
+  };
+}
+
 export class HotelsResource extends Resource {
-  /** `POST /v2/hotels/resolve` — free. Up to 500 identifiers. */
+  /** `POST /v2/hotels/resolve` — free. Up to 50,000 identifiers. */
   resolve(body: S["ResolveRequest"], opts?: RequestOptions): Promise<S["ResolveResponse"]> {
     return this.vl._unwrap(this.vl.raw.POST("/v2/hotels/resolve", { body, ...opts }));
   }
@@ -806,6 +851,204 @@ export class PackagesResource extends Resource {
     return this.vl._unwrap(
       this.vl.raw.POST("/v2/packages/coverage", { body: { hotel_ids: hotelIds }, ...opts }) as Promise<FetchResult<S["CoverageResponse"]>>,
     );
+  }
+
+  /**
+   * Resolve caller references to canonical hotel IDs, then check provider coverage.
+   * References stay local. Direct UUID rows skip resolution, and coverage is free.
+   */
+  async reconcile(rows: readonly PackageReconcileRow[], opts?: RequestOptions): Promise<PackageReconcileResult[]> {
+    if (!Array.isArray(rows) || rows.length < 1 || rows.length > 50_000) {
+      throw new RangeError("packages.reconcile requires between 1 and 50,000 rows");
+    }
+
+    const references: string[] = [];
+    const identifierRows: Array<{ rowIndex: number; identifier: S["HotelIdentifier"] }> = [];
+    const hotelIdByRow: Array<string | null> = Array.from({ length: rows.length }, () => null);
+    const resolutionByRow: Array<S["ResolveResult"] | null> = Array.from({ length: rows.length }, () => null);
+    const resolveRequestIdByRow: Array<string | null> = Array.from({ length: rows.length }, () => null);
+
+    // Snapshot references and identifier objects before the first await. Both the
+    // resolve response and later coverage requests can be reordered independently.
+    for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+      const row = rows[rowIndex] as PackageReconcileRow | null | undefined;
+      if (!row || typeof row !== "object") {
+        throw new TypeError(`packages.reconcile row ${rowIndex} must be an object`);
+      }
+      if (typeof row.reference !== "string" || row.reference.trim().length === 0) {
+        throw new TypeError(`packages.reconcile row ${rowIndex} requires a nonempty reference`);
+      }
+      references.push(row.reference);
+
+      const hasIdentifier = row.identifier !== undefined;
+      const hasHotelId = row.hotel_id !== undefined;
+      if (hasIdentifier === hasHotelId) {
+        throw new TypeError(`packages.reconcile row ${rowIndex} must contain exactly one of identifier or hotel_id`);
+      }
+      if (hasIdentifier) {
+        const identifier = row.identifier;
+        if (!identifier || typeof identifier !== "object" || Array.isArray(identifier)) {
+          throw new TypeError(`packages.reconcile row ${rowIndex} identifier must be an object`);
+        }
+        identifierRows.push({ rowIndex, identifier: { ...identifier } });
+      } else {
+        const hotelId = row.hotel_id;
+        if (typeof hotelId !== "string" || !isCanonicalUuid(hotelId)) {
+          throw new TypeError(`packages.reconcile row ${rowIndex} hotel_id must be a canonical UUID`);
+        }
+        hotelIdByRow[rowIndex] = hotelId.toLowerCase();
+      }
+    }
+
+    if (identifierRows.length > 0) {
+      const resolved = await this.vl.hotels.resolve(
+        { identifiers: identifierRows.map(({ identifier }) => identifier) },
+        opts,
+      );
+      if (!isRecord(resolved)) {
+        throw invalidReconcileResponse("Hotel resolution returned an invalid response");
+      }
+      if (resolved.billing !== undefined && resolved.billing !== null) {
+        throw invalidReconcileResponse("Hotel resolution returned non-null billing");
+      }
+      const resolveRequestId = requireRequestId(resolved.request_id, "hotel resolution");
+      if (!Array.isArray(resolved.results)) {
+        throw invalidReconcileResponse("Hotel resolution results must be an array");
+      }
+
+      const resultsByInput = new Map<number, S["ResolveResult"]>();
+      for (const result of resolved.results as unknown[]) {
+        if (!isRecord(result) || !Number.isInteger(result.input)) {
+          throw invalidReconcileResponse("Hotel resolution returned a result with an invalid input index");
+        }
+        const input = result.input as number;
+        if (input < 0 || input >= identifierRows.length) {
+          throw invalidReconcileResponse("Hotel resolution returned an unexpected input index");
+        }
+        if (resultsByInput.has(input)) {
+          throw invalidReconcileResponse("Hotel resolution returned a duplicate input index");
+        }
+        if (
+          typeof result.status !== "string"
+          || !["resolved", "known_unindexed", "unresolved", "unsupported"].includes(result.status)
+        ) {
+          throw invalidReconcileResponse("Hotel resolution returned an invalid status");
+        }
+        if (result.status === "resolved") {
+          if (
+            typeof result.match !== "string"
+            || !["exact", "verified", "probable"].includes(result.match)
+          ) {
+            throw invalidReconcileResponse("Hotel resolution returned an invalid match state");
+          }
+          if (typeof result.hotel_id !== "string" || !isCanonicalUuid(result.hotel_id)) {
+            throw invalidReconcileResponse("A resolved hotel result returned a malformed hotel UUID");
+          }
+        } else if (
+          (result.match !== undefined && result.match !== null)
+          || (result.hotel_id !== undefined && result.hotel_id !== null)
+        ) {
+          throw invalidReconcileResponse("Unresolved hotel result included match or hotel ID data");
+        }
+        resultsByInput.set(input, result as unknown as S["ResolveResult"]);
+      }
+      if (resultsByInput.size !== identifierRows.length) {
+        throw invalidReconcileResponse("Hotel resolution omitted one or more input results");
+      }
+
+      for (let input = 0; input < identifierRows.length; input += 1) {
+        const { rowIndex } = identifierRows[input];
+        const resolution = resultsByInput.get(input);
+        if (!resolution) {
+          throw invalidReconcileResponse("Hotel resolution omitted one or more input results");
+        }
+        resolutionByRow[rowIndex] = resolution;
+        resolveRequestIdByRow[rowIndex] = resolveRequestId;
+        if (resolution.status !== "resolved" || (resolution.match !== "exact" && resolution.match !== "verified")) {
+          continue;
+        }
+        if (typeof resolution.hotel_id !== "string" || !isCanonicalUuid(resolution.hotel_id)) {
+          throw invalidReconcileResponse("An exact or verified resolution returned a malformed hotel UUID");
+        }
+        hotelIdByRow[rowIndex] = resolution.hotel_id.toLowerCase();
+      }
+    }
+
+    // Keep chunk membership in caller row order across both direct and resolved IDs.
+    const uniqueHotelIds: string[] = [];
+    const seenHotelIds = new Set<string>();
+    for (const hotelId of hotelIdByRow) {
+      if (hotelId !== null && !seenHotelIds.has(hotelId)) {
+        seenHotelIds.add(hotelId);
+        uniqueHotelIds.push(hotelId);
+      }
+    }
+
+    const coverageByHotelId = new Map<string, { coverage: S["HotelCoverage"]; requestId: string }>();
+    for (let start = 0; start < uniqueHotelIds.length; start += 100) {
+      const chunk = uniqueHotelIds.slice(start, start + 100);
+      const response = await this.coverage(chunk, opts);
+      if (!isRecord(response)) {
+        throw invalidReconcileResponse("Package coverage returned an invalid response");
+      }
+      if (response.billing !== null) {
+        throw invalidReconcileResponse("Package coverage returned non-null billing");
+      }
+      const requestId = requireRequestId(response.request_id, "package coverage");
+      if (!Array.isArray(response.results)) {
+        throw invalidReconcileResponse("Package coverage results must be an array");
+      }
+
+      const expected = new Set(chunk);
+      const resultsByHotelId = new Map<string, S["HotelCoverage"]>();
+      for (const result of response.results as unknown[]) {
+        if (!isRecord(result) || typeof result.hotel_id !== "string" || !isCanonicalUuid(result.hotel_id)) {
+          throw invalidReconcileResponse("Package coverage returned a malformed hotel UUID");
+        }
+        const hotelId = result.hotel_id.toLowerCase();
+        if (!expected.has(hotelId)) {
+          throw invalidReconcileResponse("Package coverage returned an unexpected hotel UUID");
+        }
+        if (resultsByHotelId.has(hotelId)) {
+          throw invalidReconcileResponse("Package coverage returned a duplicate hotel UUID");
+        }
+        if (!isRecord(result.providers)) {
+          throw invalidReconcileResponse("Package coverage returned invalid provider states");
+        }
+        for (const provider of Object.values(result.providers)) {
+          if (
+            !isRecord(provider)
+            || typeof provider.status !== "string"
+            || !["mapped", "unmapped", "ambiguous"].includes(provider.status)
+          ) {
+            throw invalidReconcileResponse("Package coverage returned an invalid provider state");
+          }
+        }
+        resultsByHotelId.set(hotelId, result as unknown as S["HotelCoverage"]);
+      }
+      if (resultsByHotelId.size !== chunk.length) {
+        throw invalidReconcileResponse("Package coverage omitted one or more hotel results");
+      }
+      for (const hotelId of chunk) {
+        const coverage = resultsByHotelId.get(hotelId);
+        if (!coverage) {
+          throw invalidReconcileResponse("Package coverage omitted one or more hotel results");
+        }
+        coverageByHotelId.set(hotelId, { coverage, requestId });
+      }
+    }
+
+    return references.map((reference, rowIndex) => {
+      const hotelId = hotelIdByRow[rowIndex];
+      const coverageEntry = hotelId === null ? undefined : coverageByHotelId.get(hotelId);
+      return {
+        reference,
+        resolution: resolutionByRow[rowIndex],
+        coverage: coverageEntry ? copyHotelCoverage(coverageEntry.coverage) : null,
+        resolve_request_id: resolveRequestIdByRow[rowIndex],
+        coverage_request_id: coverageEntry?.requestId ?? null,
+      };
+    });
   }
 
   /** `POST /v2/packages/validate` — validates eligibility without contacting a supplier. */

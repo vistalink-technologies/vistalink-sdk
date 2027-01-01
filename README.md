@@ -122,6 +122,41 @@ For a multi-hotel search, check the exact route and require both
 authenticated response. A missing or false flag leaves batch mode off.
 The public availability response describes deployment settings only.
 
+## Reconcile a property list before quoting
+
+The Python and TypeScript previews provide `client.packages.reconcile(rows)`.
+Use a rates key with package coverage access. Include the search scope when
+sending resolver identifiers. Both lookups are free. The helper never calls
+the quote endpoint.
+
+Each row has a local `reference` and exactly one of the following fields.
+
+- `hotel_id` is a VistaLink UUID you already hold.
+- `identifier` uses the existing hotel resolver format, such as a Booking
+  property ID, Expedia listing URL or hotel website. A package supplier’s
+  listing code is not a VistaLink UUID. Keep it in your own system until
+  you have a supported identifier or a confirmed VistaLink ID.
+
+The SDK keeps references local. It sends only the identifiers for resolution
+and skips resolution entirely for UUID-only input. A request can contain
+1–50,000 rows. The resolver accepts at most 500 name or engine identifiers
+per call. For large imports, split your inventory into resumable groups.
+The SDK checks coverage sequentially for up to 100 distinct UUIDs per request.
+Multiple identifiers for the same hotel share a lookup.
+
+Results follow your input order. For a supplied UUID, `resolution` and
+`resolve_request_id` are null. Otherwise `resolution.input` indexes the
+identifier subset. Only exact and verified matches proceed to coverage.
+Review probable matches manually. A null `coverage` means no coverage lookup
+was made for that row. A missing provider means its status was not returned
+for this key. Keep ambiguous and unmapped rows separate. A failed request
+raises an error and does not return a partial inventory.
+
+Use only mapped hotels for that provider. Check the authenticated routes
+and validate the exact itinerary before requesting a paid quote.
+The package guides include [Python](packages/python/README.md#reconcile-inventory)
+and [TypeScript](packages/typescript/README.md#reconcile-inventory) examples.
+
 ## Hotel-only Expedia preview
 
 The Expedia preview uses the existing `POST /v2/rates` live-job workflow. It

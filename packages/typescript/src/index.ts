@@ -42,6 +42,8 @@ export type {
   HotelDetailQuery,
   JobListQuery,
   DeliveryListQuery,
+  PackageReconcileRow,
+  PackageReconcileResult,
 } from "./client.js";
 export { VistaLinkError, WebhookVerificationError, parseRetryAfter } from "./errors.js";
 export type { VistaLinkErrorCode, VistaLinkErrorInit } from "./errors.js";

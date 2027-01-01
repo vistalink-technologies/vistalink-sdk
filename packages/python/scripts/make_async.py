@@ -81,6 +81,8 @@ for a, b in [
     ("        self._c._send(b.webhook_delete(", "        await self._c._send(b.webhook_delete("),
     ("job = self.wait(job_id,", "job = await self.wait(job_id,"),
     ("return job, self.download(job)", "return job, await self.download(job)"),
+    ("resolved = self._c.hotels.resolve(", "resolved = await self._c.hotels.resolve("),
+    ("response = self.coverage(batch)", "response = await self.coverage(batch)"),
     ("r = self.get(", "r = await self.get("),
     ("return self.run(", "return await self.run("),
     ("-> Iterator[m.SearchResponse]:", "-> AsyncIterator[m.SearchResponse]:"),

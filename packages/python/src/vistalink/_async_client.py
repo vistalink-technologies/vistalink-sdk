@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import asyncio
 import time
-from typing import Any, AsyncIterator, Awaitable, Callable, Iterable, Mapping
+from typing import Any, AsyncIterator, Awaitable, Callable, Iterable, Mapping, Sequence
 
 import httpx
 
 from . import _base as b
+from . import _reconcile
 from . import models as m
 from . import webhooks as _webhooks
 from ._errors import VistaLinkError
@@ -245,6 +246,17 @@ class Packages(_Resource):
     async def coverage(self, hotel_ids: list[str]) -> m.CoverageResponse:
         """Check reviewed package mappings for one to 100 canonical hotel IDs."""
         return await self._c._send(b.package_coverage(hotel_ids))
+
+    async def reconcile(self, rows: Sequence[_reconcile.InventoryRow]) -> list[_reconcile.ReconciledHotel]:
+        """Resolve local inventory, then check exact and verified matches without quoting."""
+        references, identifiers = _reconcile.inputs(rows)
+        resolved = await self._c.hotels.resolve({"identifiers": identifiers}) if identifiers else None
+        joined = _reconcile.Reconciliation(references, resolved)
+        for start in range(0, len(joined.ids), 100):
+            batch = joined.ids[start:start + 100]
+            response = await self.coverage(batch)
+            joined.add(batch, response)
+        return joined.results()
 
     async def validate(self, body: b.Body) -> m.Validation:
         """Validate eligibility and maximum charge without contacting a supplier."""
