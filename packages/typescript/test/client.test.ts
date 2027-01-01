@@ -846,6 +846,15 @@ describe("package shopping preview", () => {
     expect(calls[3].body).not.toHaveProperty("check_in");
   });
 
+  it.each([429, 503])("does not replay a supplier lookup after %i", async (status) => {
+    const { vl, calls, sleeps } = make([
+      { status, body: { error: { code: "unavailable", message: "limited" } } },
+    ]);
+    await expect(vl.packages.resolve("tui_uk", ["001234"])).rejects.toBeInstanceOf(VistaLinkError);
+    expect(calls).toHaveLength(1);
+    expect(sleeps).toEqual([]);
+  });
+
   it("does not automatically retry a batch quote", async () => {
     const batch = {
       provider: "tui_uk",

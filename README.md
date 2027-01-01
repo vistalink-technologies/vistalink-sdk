@@ -129,6 +129,11 @@ TypeScript. It requires a live Scale or Enterprise key with rates scope
 and explicit access to this lookup for the provider. The endpoint is
 off by default. It checks reviewed mappings without requesting prices.
 
+Check for `source_resolution_enabled: true` in the authenticated provider
+entry. The API and playground share a daily supplier ID limit that resets
+at 00:00 UTC. Submitted duplicates and misses count. The SDK and CLI
+send each lookup once. An interrupted lookup may consume allowance.
+
 Send 1–100 strings for one provider. Keep leading zeroes on six-digit
 TUI UK codes, use the exact relative hotel path for easyJet, and use
 numeric hotel ID strings for On the Beach. Keep your local references

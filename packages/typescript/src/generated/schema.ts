@@ -7878,6 +7878,8 @@ export interface components {
              * @default false
              */
             batch_enabled?: boolean;
+            /** Source Resolution Enabled */
+            source_resolution_enabled?: boolean | null;
         };
         /** Room */
         Room: {
@@ -7931,6 +7933,8 @@ export interface components {
             nights_by_destination: {
                 [key: string]: number[];
             };
+            /** Source Resolution Enabled */
+            source_resolution_enabled?: boolean | null;
         };
         /** CoverageRequest */
         CoverageRequest: {

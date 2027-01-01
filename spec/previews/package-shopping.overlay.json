@@ -897,6 +897,17 @@
             "type": "boolean",
             "title": "Batch Enabled",
             "default": false
+          },
+          "source_resolution_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Resolution Enabled"
           }
         },
         "type": "object",
@@ -1032,6 +1043,17 @@
             },
             "type": "object",
             "title": "Nights By Destination"
+          },
+          "source_resolution_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Resolution Enabled"
           }
         },
         "type": "object",
