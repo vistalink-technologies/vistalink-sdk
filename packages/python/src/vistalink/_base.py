@@ -190,7 +190,7 @@ def package_providers() -> Spec:
 
 def package_resolve(provider: str, source_hotel_ids: list[str]) -> Spec:
     return Spec("POST", "/v2/packages/resolve", {200: model(m.PackageSourceResolveResponse)},
-                json={"provider": provider, "source_hotel_ids": source_hotel_ids})
+                json={"provider": provider, "source_hotel_ids": source_hotel_ids}, auto_retry=False)
 
 
 def package_coverage(hotel_ids: list[str]) -> Spec:

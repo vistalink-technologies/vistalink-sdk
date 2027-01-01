@@ -180,3 +180,20 @@ async def test_async_supplier_id_lookup(avl):
     assert route.call_count == 1
     assert json.loads(route.calls[0].request.content) == {"provider": "easyjet", "source_hotel_ids": ids}
     assert response.results[0].hotel_id is None
+
+
+@pytest.mark.parametrize("status", [429, 503])
+def test_lookup_does_not_replay(vl, sleeps, status):
+    route = vl.router.post("/v2/packages/resolve").respond(status, json={"error": {"code": "unavailable"}})
+    with pytest.raises(VistaLinkError):
+        vl.packages.resolve("tui_uk", ["001234"])
+    assert route.call_count == 1
+    assert sleeps == []
+
+
+async def test_async_lookup_does_not_replay(avl, sleeps):
+    route = avl.router.post("/v2/packages/resolve").respond(503, json={"error": {"code": "unavailable"}})
+    with pytest.raises(VistaLinkError):
+        await avl.packages.resolve("tui_uk", ["001234"])
+    assert route.call_count == 1
+    assert sleeps == []

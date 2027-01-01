@@ -4494,6 +4494,9 @@ class ReleasedSource(BaseModel):
     provider: Annotated[str, Field(title="Provider")]
     routes: Annotated[list[str], Field(title="Routes")]
     batch_enabled: Annotated[bool | None, Field(title="Batch Enabled")] = False
+    source_resolution_enabled: Annotated[
+        bool | None, Field(title="Source Resolution Enabled")
+    ] = None
 
 
 class Room(BaseModel):
@@ -4539,6 +4542,9 @@ class Source(BaseModel):
     nights_by_destination: Annotated[
         dict[str, list[int]], Field(title="Nights By Destination")
     ]
+    source_resolution_enabled: Annotated[
+        bool | None, Field(title="Source Resolution Enabled")
+    ] = None
 
 
 class CoverageRequest(BaseModel):

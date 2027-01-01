@@ -328,6 +328,7 @@ export class VistaLink {
     if (opts.apiKey) headers.Authorization = `Bearer ${opts.apiKey}`;
     this.#headers = headers;
     const defaultFetch = retryingFetch(baseFetch, retry, this.sleep);
+    const sourceLookupFetch = retryingFetch(baseFetch, { ...retry, maxRetries: 0 }, this.sleep);
     const packageQuoteFetch = retryingFetch(
       baseFetch,
       { ...retry, timeoutMs: opts.timeoutMs === undefined ? 150_000 : opts.timeoutMs },
@@ -339,7 +340,10 @@ export class VistaLink {
       this.sleep,
     );
     this._fetch = async (request) => {
-      if (new URL(request.url).pathname.endsWith("/v2/packages/quotes") && request.method === "POST") {
+      const path = new URL(request.url).pathname;
+      // Every submitted supplier ID can consume the team's allowance, even after a timeout.
+      if (path.endsWith("/v2/packages/resolve") && request.method === "POST") return sourceLookupFetch(request);
+      if (path.endsWith("/v2/packages/quotes") && request.method === "POST") {
         const body = await request.clone().json().catch(() => null) as { hotel_ids?: unknown } | null;
         // A batch is one billable observation. Let callers retry it explicitly with its saved key.
         return Array.isArray(body?.hotel_ids) ? packageBatchQuoteFetch(request) : packageQuoteFetch(request);
