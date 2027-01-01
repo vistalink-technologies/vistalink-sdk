@@ -846,6 +846,15 @@ export class PackagesResource extends Resource {
     );
   }
 
+  /** Look up exact supplier hotel IDs without shopping. Requires provider-specific access. */
+  resolve(provider: S["PackageSourceResolveRequest"]["provider"], sourceHotelIds: string[], opts?: RequestOptions): Promise<S["PackageSourceResolveResponse"]> {
+    return this.vl._unwrap(
+      this.vl.raw.POST("/v2/packages/resolve", {
+        ...opts, body: { provider, source_hotel_ids: sourceHotelIds },
+      }) as Promise<FetchResult<S["PackageSourceResolveResponse"]>>,
+    );
+  }
+
   /** `POST /v2/packages/coverage` — check one to 100 canonical hotel UUIDs without pricing. */
   coverage(hotelIds: string[], opts?: RequestOptions): Promise<S["CoverageResponse"]> {
     return this.vl._unwrap(

@@ -153,3 +153,30 @@ def test_bad_row_cannot_trigger_earlier_lookups(vl, row):
     with pytest.raises(ValueError):
         vl.packages.reconcile([entry(0), row])
     assert vl.router.calls.call_count == 0
+
+
+def test_package_supplier_ids_are_exact(vl):
+    ids = ["001234", "005678", "001234"]
+    route = vl.router.post("/v2/packages/resolve").respond(200, json=receipt([
+        {"input": 0, "status": "mapped", "hotel_id": uid(0)},
+        {"input": 1, "status": "ambiguous", "hotel_id": None},
+        {"input": 2, "status": "mapped", "hotel_id": uid(0)},
+    ]))
+    response = vl.packages.resolve("tui_uk", ids)
+    assert route.call_count == 1
+    assert json.loads(route.calls[0].request.content) == {"provider": "tui_uk", "source_hotel_ids": ids}
+    assert response.billing is None
+    assert [row.input for row in response.results] == [0, 1, 2]
+    assert response.results[1].hotel_id is None
+    assert str(response.results[2].hotel_id) == uid(0)
+
+
+async def test_async_supplier_id_lookup(avl):
+    ids = ["/spain/example/example-hotel"]
+    route = avl.router.post("/v2/packages/resolve").respond(200, json=receipt([
+        {"input": 0, "status": "unmapped", "hotel_id": None},
+    ]))
+    response = await avl.packages.resolve("easyjet", ids)
+    assert route.call_count == 1
+    assert json.loads(route.calls[0].request.content) == {"provider": "easyjet", "source_hotel_ids": ids}
+    assert response.results[0].hotel_id is None

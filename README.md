@@ -122,6 +122,46 @@ For a multi-hotel search, check the exact route and require both
 authenticated response. A missing or false flag leaves batch mode off.
 The public availability response describes deployment settings only.
 
+## Start with package supplier IDs
+
+The preview adds `client.packages.resolve(provider, ids)` in Python and
+TypeScript. It requires a live Scale or Enterprise key with rates scope
+and explicit access to this lookup for the provider. The endpoint is
+off by default. It checks reviewed mappings without requesting prices.
+
+Send 1–100 strings for one provider. Keep leading zeroes on six-digit
+TUI UK codes, use the exact relative hotel path for easyJet, and use
+numeric hotel ID strings for On the Beach. Keep your local references
+alongside the input. Each result's zero-based `input` identifies the
+original row, including repeated IDs.
+
+```python
+rows = [("local-1", "001234"), ("local-2", "005678")]
+lookup = client.packages.resolve("tui_uk", [code for _, code in rows])
+matched = [
+    {"reference": rows[item.input][0], "hotel_id": str(item.hotel_id)}
+    for item in lookup.results
+    if item.status == "mapped" and item.hotel_id is not None
+]
+coverage = client.packages.reconcile(matched) if matched else []
+```
+
+```ts
+const rows = [{ reference: "local-1", code: "001234" }];
+const lookup = await client.packages.resolve("tui_uk", rows.map(r => r.code));
+const matched = lookup.results.flatMap(item =>
+  item.status === "mapped" && item.hotel_id
+    ? [{ reference: rows[item.input].reference, hotel_id: item.hotel_id }]
+    : []
+);
+const coverage = matched.length ? await client.packages.reconcile(matched) : [];
+```
+
+The example codes are illustrative. Keep unmapped and ambiguous rows for
+review. A denied or unavailable lookup leaves the batch unverified.
+A mapped result establishes identity only. Validate the trip and check
+the dated quote separately.
+
 ## Reconcile a property list before quoting
 
 The Python and TypeScript previews provide `client.packages.reconcile(rows)`.
@@ -133,9 +173,8 @@ Each row has a local `reference` and exactly one of the following fields.
 
 - `hotel_id` is a VistaLink UUID you already hold.
 - `identifier` uses the existing hotel resolver format, such as a Booking
-  property ID, Expedia listing URL or hotel website. A package supplier’s
-  listing code is not a VistaLink UUID. Keep it in your own system until
-  you have a supported identifier or a confirmed VistaLink ID.
+  property ID, Expedia listing URL or hotel website. For a supplier listing
+  code, use the separate package lookup above when enabled.
 
 The SDK keeps references local. It sends only the identifiers for resolution
 and skips resolution entirely for UUID-only input. A request can contain

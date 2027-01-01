@@ -60,6 +60,19 @@ describe("packages CLI preview", () => {
     expect(h.sent[0].headers.get("idempotency-key")).toMatch(/^[0-9a-f-]{32,36}$/);
   });
 
+  it("preserves leading zeroes and duplicate supplier IDs", async () => {
+    const ids = ["001234", "005678", "001234"];
+    const h = harness([{ status: 200, body: {
+      request_id: "lookup", billing: null,
+      results: ids.map((_, input) => ({ input, status: "unmapped", hotel_id: null })),
+    } }]);
+    expect(await h.run(["packages", "resolve", "--provider", "tui_uk", "--source-hotel-ids", ids.join(","), "--json"])).toBe(0);
+    expect(h.sent).toHaveLength(1);
+    expect(h.sent[0].url.pathname).toBe("/v2/packages/resolve");
+    expect(h.sent[0].body).toEqual({ provider: "tui_uk", source_hotel_ids: ids });
+    expect(JSON.parse(h.out).results[2].input).toBe(2);
+  });
+
   it("checks package coverage for canonical hotel IDs", async () => {
     const hotelIds = [trip.hotel_id, "22222222-2222-4222-8222-222222222222"];
     const h = harness([{ status: 200, body: {

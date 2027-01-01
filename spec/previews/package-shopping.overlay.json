@@ -245,6 +245,55 @@
           }
         ]
       }
+    },
+    "/v2/packages/resolve": {
+      "post": {
+        "tags": [
+          "Packages"
+        ],
+        "summary": "Resolve reviewed package source hotel IDs",
+        "operationId": "resolvePackageSources",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackageSourceResolveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageSourceResolveResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid supplier hotel IDs"
+          },
+          "401": {
+            "description": "Invalid API key"
+          },
+          "403": {
+            "description": "Missing rates scope or package access"
+          },
+          "429": {
+            "description": "Request quota exceeded"
+          },
+          "503": {
+            "description": "Package service unavailable"
+          }
+        },
+        "x-vistalink-kind": "sync",
+        "x-vistalink-scope": "rates",
+        "x-vistalink-cli": "vistalink packages resolve"
+      }
     }
   },
   "components": {
@@ -1340,6 +1389,100 @@
           "offer_count"
         ],
         "title": "HotelQuoteResult"
+      },
+      "PackageSourceResolveRequest": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "easyjet",
+              "onthebeach",
+              "tui_uk"
+            ],
+            "title": "Provider"
+          },
+          "source_hotel_ids": {
+            "items": {
+              "type": "string",
+              "maxLength": 500,
+              "minLength": 1,
+              "pattern": "^\\S+$"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Source Hotel Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "provider",
+          "source_hotel_ids"
+        ],
+        "title": "PackageSourceResolveRequest"
+      },
+      "PackageSourceResolveResponse": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "billing": {
+            "type": "null",
+            "title": "Billing"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/PackageSourceResolveResult"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "billing",
+          "results"
+        ],
+        "title": "PackageSourceResolveResponse"
+      },
+      "PackageSourceResolveResult": {
+        "properties": {
+          "input": {
+            "type": "integer",
+            "title": "Input"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "mapped",
+              "unmapped",
+              "ambiguous"
+            ],
+            "title": "Status"
+          },
+          "hotel_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hotel Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "input",
+          "status",
+          "hotel_id"
+        ],
+        "title": "PackageSourceResolveResult"
       }
     }
   }

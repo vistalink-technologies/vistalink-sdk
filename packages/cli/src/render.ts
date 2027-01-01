@@ -188,6 +188,13 @@ export function renderEngines(r: S["EngineList"]): string {
   return table(["engine", "name", "live_rates", "book", "success", "hotels"], r.engines.map((e) => [e.engine, e.name, e.live_rates, e.book, e.success_class, e.hotel_count]));
 }
 
+export function renderPackageResolution(r: S["PackageSourceResolveResponse"]): string {
+  return table(
+    ["#", "status", "hotel_id"],
+    r.results.map((x) => [x.input, x.status, x.hotel_id]),
+  );
+}
+
 export function renderPackageCoverage(r: S["CoverageResponse"]): string {
   const providers = [...new Set(r.results.flatMap((result) => Object.keys(result.providers)))].sort();
   return table(
@@ -224,6 +231,7 @@ export const RENDERERS: Record<string, (data: any) => string> = {
   "POST /v2/chat": renderChat,
   "GET /v2/amenities": renderAmenities,
   "GET /v2/engines": renderEngines,
+  "POST /v2/packages/resolve": renderPackageResolution,
   "POST /v2/packages/coverage": renderPackageCoverage,
   "GET /v2/health": (d) => kv(Object.entries(d).map(([k, v]) => [k, typeof v === "object" && v !== null ? JSON.stringify(v) : (v as Cell)])),
 };
