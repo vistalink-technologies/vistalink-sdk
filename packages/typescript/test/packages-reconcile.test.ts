@@ -134,24 +134,26 @@ describe("packages.reconcile", () => {
     expect(result.coverage_request_id).toBe("req_direct");
   });
 
-  it("forwards the caller AbortSignal to every request", async () => {
+  it.each(["/v2/hotels/resolve", "/v2/packages/coverage"])("cancels the in-flight %s request", async (path) => {
     const controller = new AbortController();
-    const signals: AbortSignal[] = [];
+    let sawAbort = false;
     const vl = make(async (request) => {
-      signals.push(request.signal);
-      if (new URL(request.url).pathname === "/v2/hotels/resolve") {
+      if (new URL(request.url).pathname !== path) {
+        expect(new URL(request.url).pathname).toBe("/v2/hotels/resolve");
         return json(resolveResponse([resolveResult(0, ID_A)]));
       }
-      return json({ request_id: "req_signal", billing: null, results: [coverage(ID_A)] });
+      expect(request.signal.aborted).toBe(false);
+      controller.abort();
+      sawAbort = request.signal.aborted;
+      throw new DOMException("Request aborted", "AbortError");
     });
 
-    await vl.packages.reconcile(
+    await expect(vl.packages.reconcile(
       [{ reference: "signal", identifier: { website_url: "https://signal.example" } }],
       { signal: controller.signal },
-    );
+    )).rejects.toThrow("Request aborted");
 
-    expect(signals).toHaveLength(2);
-    expect(signals.every((signal) => signal === controller.signal)).toBe(true);
+    expect(sawAbort).toBe(true);
   });
 
   it("leaves probable and unresolved identifiers without coverage", async () => {
