@@ -636,6 +636,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/packages/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve reviewed package source hotel IDs */
+        post: operations["resolvePackageSources"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     "rates.completed": {
@@ -8035,6 +8052,37 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /** PackageSourceResolveRequest */
+        PackageSourceResolveRequest: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "easyjet" | "onthebeach" | "tui_uk";
+            /** Source Hotel Ids */
+            source_hotel_ids: string[];
+        };
+        /** PackageSourceResolveResponse */
+        PackageSourceResolveResponse: {
+            /** Request Id */
+            request_id: string;
+            /** Billing */
+            billing: null;
+            /** Results */
+            results: components["schemas"]["PackageSourceResolveResult"][];
+        };
+        /** PackageSourceResolveResult */
+        PackageSourceResolveResult: {
+            /** Input */
+            input: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "mapped" | "unmapped" | "ambiguous";
+            /** Hotel Id */
+            hotel_id: string | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -8203,6 +8251,9 @@ export type CoverageResponse = components['schemas']['CoverageResponse'];
 export type Trip = components['schemas']['Trip'];
 export type Validation = components['schemas']['Validation'];
 export type HotelQuoteResult = components['schemas']['HotelQuoteResult'];
+export type PackageSourceResolveRequest = components['schemas']['PackageSourceResolveRequest'];
+export type PackageSourceResolveResponse = components['schemas']['PackageSourceResolveResponse'];
+export type PackageSourceResolveResult = components['schemas']['PackageSourceResolveResult'];
 export type $defs = Record<string, never>;
 export interface operations {
     resolveHotels: {
@@ -10777,6 +10828,65 @@ export interface operations {
                 content?: never;
             };
             /** @description Request or hotel quota exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Package service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    resolvePackageSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackageSourceResolveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageSourceResolveResponse"];
+                };
+            };
+            /** @description Invalid supplier hotel IDs */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing rates scope or package access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request quota exceeded */
             429: {
                 headers: {
                     [name: string]: unknown;

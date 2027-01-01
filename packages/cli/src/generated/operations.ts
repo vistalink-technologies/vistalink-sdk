@@ -1219,5 +1219,33 @@ export const OPERATIONS: Operation[] = [
     "kind": "sync",
     "scope": "rates",
     "public": false
+  },
+  {
+    "key": "POST /v2/packages/resolve",
+    "cli": "packages resolve",
+    "method": "POST",
+    "path": "/v2/packages/resolve",
+    "summary": "Resolve reviewed package source hotel IDs",
+    "pathParams": [],
+    "query": [],
+    "body": [
+      {
+        "name": "provider",
+        "kind": "string",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "source_hotel_ids",
+        "kind": "list",
+        "required": true,
+        "description": ""
+      }
+    ],
+    "idempotent": false,
+    "idempotencyRequired": false,
+    "kind": "sync",
+    "scope": "rates",
+    "public": false
   }
 ];

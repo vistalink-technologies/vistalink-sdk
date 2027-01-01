@@ -241,6 +241,10 @@ class Packages(_Resource):
         """List provider input rules and this key's access."""
         return self._c._send(b.package_providers())
 
+    def resolve(self, provider: str, source_hotel_ids: list[str]) -> m.PackageSourceResolveResponse:
+        """Look up one to 100 exact supplier IDs without shopping. Requires provider access."""
+        return self._c._send(b.package_resolve(provider, source_hotel_ids))
+
     def coverage(self, hotel_ids: list[str]) -> m.CoverageResponse:
         """Check reviewed package mappings for one to 100 canonical hotel IDs."""
         return self._c._send(b.package_coverage(hotel_ids))

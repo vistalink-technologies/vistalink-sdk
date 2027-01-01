@@ -689,6 +689,24 @@ describe("package shopping preview", () => {
     expect(calls[2].headers.get("idempotency-key")).toBe("saved-search-1");
   });
 
+  it("posts exact supplier IDs and keeps the response input indexes", async () => {
+    const ids = ["001234", "005678", "001234"];
+    const hotelId = "11111111-1111-4111-8111-111111111111";
+    const results = [
+      { input: 0, status: "mapped", hotel_id: hotelId },
+      { input: 1, status: "unmapped", hotel_id: null },
+      { input: 2, status: "mapped", hotel_id: hotelId },
+    ];
+    const { vl, calls } = make([{ status: 200, body: { request_id: "lookup", billing: null, results } }]);
+    const response = await vl.packages.resolve("tui_uk", ids);
+    expect(calls).toHaveLength(1);
+    expect(new URL(calls[0].url).pathname).toBe("/v2/packages/resolve");
+    expect(calls[0].method).toBe("POST");
+    expect(calls[0].body).toEqual({ provider: "tui_uk", source_hotel_ids: ids });
+    expect(response.billing).toBeNull();
+    expect(response.results).toEqual(results);
+  });
+
   it("checks package coverage for up to 100 canonical hotel IDs", async () => {
     const hotelIds = [
       "11111111-1111-4111-8111-111111111111",

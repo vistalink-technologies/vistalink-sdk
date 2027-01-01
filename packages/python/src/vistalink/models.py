@@ -4594,7 +4594,9 @@ class Trip(BaseModel):
     departure_date: Annotated[
         str, Field(pattern="^\\d{4}-\\d{2}-\\d{2}$", title="Departure Date")
     ]
-    check_in: Annotated[date_aliased | None, Field(title="Check In")] = None
+    check_in: Annotated[
+        date_aliased | None, Field(pattern="^\\d{4}-\\d{2}-\\d{2}$", title="Check In")
+    ] = None
     nights: Annotated[int, Field(ge=1, le=30, title="Nights")]
     rooms: Annotated[list[Room], Field(max_length=1, min_length=1, title="Rooms")]
     currency: Annotated[Literal["GBP", "MXN"], Field(title="Currency")]
@@ -4653,6 +4655,32 @@ class HotelQuoteResult(BaseModel):
     status: Annotated[Literal["offers", "unknown"], Field(title="Status")]
     offer_count: Annotated[int, Field(title="Offer Count")]
     reason: Annotated[str | None, Field(title="Reason")] = None
+
+
+class SourceHotelId(RootModel[str]):
+    root: Annotated[str, Field(max_length=500, min_length=1, pattern="^\\S+$")]
+
+
+class PackageSourceResolveRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    provider: Annotated[
+        Literal["easyjet", "onthebeach", "tui_uk"], Field(title="Provider")
+    ]
+    source_hotel_ids: Annotated[
+        list[SourceHotelId],
+        Field(max_length=100, min_length=1, title="Source Hotel Ids"),
+    ]
+
+
+class PackageSourceResolveResult(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    input: Annotated[int, Field(title="Input")]
+    status: Annotated[Literal["mapped", "unmapped", "ambiguous"], Field(title="Status")]
+    hotel_id: Annotated[str | None, Field(title="Hotel Id")]
 
 
 class AmenityList(BaseModel):
@@ -6900,6 +6928,15 @@ class QuoteResponse(BaseModel):
     coverage: Coverage | None
     reason: Annotated[str | None, Field(title="Reason")]
     retry_after_s: Annotated[int | None, Field(title="Retry After S")]
+
+
+class PackageSourceResolveResponse(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    request_id: Annotated[str, Field(title="Request Id")]
+    billing: Annotated[None, Field(title="Billing")]
+    results: Annotated[list[PackageSourceResolveResult], Field(title="Results")]
 
 
 class ChatResponse(BaseModel):
