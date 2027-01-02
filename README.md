@@ -117,10 +117,11 @@ from `routes` and call `validate` before sending a billable `quotes` request.
 A listed pair means the search is enabled. Availability for a specific stay
 requires a quote.
 
-For a multi-hotel search, check the exact route and require both
-`access: "available"` and `batch_enabled: true` on that provider in the
-authenticated response. A missing or false flag leaves batch mode off.
-The public availability response describes deployment settings only.
+For a multi-hotel search, require the exact route and `batch_enabled: true`
+in public availability. Also require `access: "available"`, the exact route
+and `batch_enabled: true` in the authenticated provider response. A missing
+or false flag leaves batch mode off. Public availability describes deployment
+settings and does not establish account access.
 
 ## Start with package supplier IDs
 
@@ -197,9 +198,26 @@ for this key. Keep ambiguous and unmapped rows separate. A failed request
 raises an error and does not return a partial inventory.
 
 When a provider returns `live_ready: false`, keep its mapping status and skip
-live searches. An omitted or null value makes no claim about availability.
-For mapped hotels, check the authenticated routes and validate the exact
-itinerary before requesting a paid quote.
+quotes. The API normally omits this field when the provider is ready. An
+omitted or null value makes no claim about readiness and grants no permission
+on its own. For mapped hotels, check the public route and batch setting, then
+the authenticated access, route and batch setting before validating the exact
+itinerary.
+
+`ProviderCoverage.batch_group` is an optional, nullable easyJet preview hint
+with values from 1 to 100. Its value is scoped to one coverage response. Form
+easyJet batches only from mapped hotels with the same non-null hint in that
+response. For `packages.reconcile()`, use `(coverage_request_id, batch_group)`
+as the group key. The integer may recur in later coverage responses. Independently
+require the exact route and `batch_enabled: true` in public availability, plus
+`access: "available"`, the exact route and `batch_enabled: true` in the
+authenticated provider response. A `live_ready: false` result skips quotes.
+Missing or null readiness makes no claim and is never permission by itself.
+Missing or null hints, rows from separate coverage responses, and groups that
+cannot form a valid batch stay single-hotel. Keep batches within the endpoint's
+2–30 distinct canonical hotel ID limit. The hint is not a supplier or canonical
+hotel ID, an access grant, or an availability signal. The SDKs do not batch or
+quote from it automatically.
 The package guides include [Python](packages/python/README.md#reconcile-inventory)
 and [TypeScript](packages/typescript/README.md#reconcile-inventory) examples.
 

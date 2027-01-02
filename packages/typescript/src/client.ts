@@ -455,6 +455,43 @@ function requireRequestId(value: unknown, request: string): string {
   return value;
 }
 
+function validatePackageCoverageResponse(response: unknown): S["CoverageResponse"] {
+  if (!isRecord(response)) {
+    throw invalidReconcileResponse("Package coverage returned an invalid response");
+  }
+  if (response.billing !== null) {
+    throw invalidReconcileResponse("Package coverage returned non-null billing");
+  }
+  requireRequestId(response.request_id, "package coverage");
+  if (!Array.isArray(response.results)) {
+    throw invalidReconcileResponse("Package coverage results must be an array");
+  }
+
+  for (const result of response.results as unknown[]) {
+    if (!isRecord(result) || !isRecord(result.providers)) {
+      throw invalidReconcileResponse("Package coverage returned invalid provider states");
+    }
+    for (const provider of Object.values(result.providers)) {
+      if (
+        !isRecord(provider)
+        || typeof provider.status !== "string"
+        || !["mapped", "unmapped", "ambiguous"].includes(provider.status)
+        || (provider.live_ready != null && typeof provider.live_ready !== "boolean")
+      ) {
+        throw invalidReconcileResponse("Package coverage returned an invalid provider state");
+      }
+      if (
+        provider.batch_group != null
+        && (typeof provider.batch_group !== "number" || !Number.isInteger(provider.batch_group)
+          || provider.batch_group < 1 || provider.batch_group > 100)
+      ) {
+        throw invalidReconcileResponse("Package coverage returned an invalid batch_group");
+      }
+    }
+  }
+  return response as unknown as S["CoverageResponse"];
+}
+
 function copyHotelCoverage(coverage: S["HotelCoverage"]): S["HotelCoverage"] {
   return {
     hotel_id: coverage.hotel_id,
@@ -860,10 +897,11 @@ export class PackagesResource extends Resource {
   }
 
   /** `POST /v2/packages/coverage` — check one to 100 canonical hotel UUIDs without pricing. */
-  coverage(hotelIds: string[], opts?: RequestOptions): Promise<S["CoverageResponse"]> {
-    return this.vl._unwrap(
+  async coverage(hotelIds: string[], opts?: RequestOptions): Promise<S["CoverageResponse"]> {
+    const response = await this.vl._unwrap(
       this.vl.raw.POST("/v2/packages/coverage", { body: { hotel_ids: hotelIds }, ...opts }) as Promise<FetchResult<S["CoverageResponse"]>>,
     );
+    return validatePackageCoverageResponse(response);
   }
 
   /**
@@ -1001,21 +1039,12 @@ export class PackagesResource extends Resource {
     for (let start = 0; start < uniqueHotelIds.length; start += 100) {
       const chunk = uniqueHotelIds.slice(start, start + 100);
       const response = await this.coverage(chunk, opts);
-      if (!isRecord(response)) {
-        throw invalidReconcileResponse("Package coverage returned an invalid response");
-      }
-      if (response.billing !== null) {
-        throw invalidReconcileResponse("Package coverage returned non-null billing");
-      }
-      const requestId = requireRequestId(response.request_id, "package coverage");
-      if (!Array.isArray(response.results)) {
-        throw invalidReconcileResponse("Package coverage results must be an array");
-      }
+      const requestId = response.request_id;
 
       const expected = new Set(chunk);
       const resultsByHotelId = new Map<string, S["HotelCoverage"]>();
-      for (const result of response.results as unknown[]) {
-        if (!isRecord(result) || typeof result.hotel_id !== "string" || !isCanonicalUuid(result.hotel_id)) {
+      for (const result of response.results) {
+        if (typeof result.hotel_id !== "string" || !isCanonicalUuid(result.hotel_id)) {
           throw invalidReconcileResponse("Package coverage returned a malformed hotel UUID");
         }
         const hotelId = result.hotel_id.toLowerCase();
@@ -1025,20 +1054,7 @@ export class PackagesResource extends Resource {
         if (resultsByHotelId.has(hotelId)) {
           throw invalidReconcileResponse("Package coverage returned a duplicate hotel UUID");
         }
-        if (!isRecord(result.providers)) {
-          throw invalidReconcileResponse("Package coverage returned invalid provider states");
-        }
-        for (const provider of Object.values(result.providers)) {
-          if (
-            !isRecord(provider)
-            || typeof provider.status !== "string"
-            || !["mapped", "unmapped", "ambiguous"].includes(provider.status)
-            || (provider.live_ready != null && typeof provider.live_ready !== "boolean")
-          ) {
-            throw invalidReconcileResponse("Package coverage returned an invalid provider state");
-          }
-        }
-        resultsByHotelId.set(hotelId, result as unknown as S["HotelCoverage"]);
+        resultsByHotelId.set(hotelId, result);
       }
       if (resultsByHotelId.size !== chunk.length) {
         throw invalidReconcileResponse("Package coverage omitted one or more hotel results");

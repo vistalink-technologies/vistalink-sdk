@@ -65,6 +65,18 @@ describe("packages.reconcile", () => {
     }
   });
 
+  it("rejects malformed batch_group values during reconciliation", async () => {
+    const { vl } = mockClient([{ status: 200, body: {
+      request_id: "req_cov", billing: null, results: [{
+        hotel_id: ID_A,
+        providers: { easyjet: { status: "mapped", batch_group: true } },
+      }],
+    } }]);
+
+    await expect(vl.packages.reconcile([{ reference: "synthetic", hotel_id: ID_A }]))
+      .rejects.toMatchObject({ code: "invalid_response" });
+  });
+
   it("restores shuffled subset inputs, deduplicates aliases in caller order, and keeps references local", async () => {
     const { vl, calls } = mockClient([
       {
