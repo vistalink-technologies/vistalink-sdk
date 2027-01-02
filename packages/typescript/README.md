@@ -369,7 +369,9 @@ const rows = await vl.packages.reconcile([
 ]);
 for (const row of rows) {
   if (row.coverage?.providers.tui_uk?.status === "mapped") {
-    console.log(row.reference, row.coverage.hotel_id, row.coverage_request_id);
+    const action = row.coverage.providers.tui_uk.live_ready === false
+      ? "save mapping only" : "validate trip";
+    console.log(row.reference, row.coverage.hotel_id, action, row.coverage_request_id);
   }
 }
 ```
@@ -380,3 +382,7 @@ Exact and verified matches share coverage requests in groups of up to
 no coverage result. The SDK preserves input order and returns request IDs
 for troubleshooting. An unavailable provider or a failed lookup cannot
 establish an unmapped property. No price request is made.
+
+A provider can return a mapping while live searches are paused. When
+`live_ready` is false, keep the mapping and skip quotes. If the field is
+absent or null, check the provider and validate the trip before quoting.

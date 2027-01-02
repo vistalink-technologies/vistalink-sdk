@@ -46,6 +46,25 @@ function mockClient(replies: Parameters<typeof mockFetch>[0]) {
 }
 
 describe("packages.reconcile", () => {
+  it("preserves paused mappings without inferring readiness or quoting", async () => {
+    const { vl, calls } = mockClient([{ status: 200, body: {
+      request_id: "req_cov", billing: null, results: [{
+        hotel_id: ID_A,
+        providers: { tui_uk: { status: "mapped", live_ready: false }, easyjet: { status: "unmapped" } },
+      }],
+    } }]);
+    const rows = await vl.packages.reconcile([
+      { reference: "one", hotel_id: ID_A }, { reference: "two", hotel_id: ID_A },
+    ]);
+    expect(calls).toHaveLength(1);
+    expect(rows.map(row => row.reference)).toEqual(["one", "two"]);
+    for (const row of rows) {
+      expect(row.coverage?.providers.tui_uk?.status).toBe("mapped");
+      expect(row.coverage?.providers.tui_uk?.live_ready).toBe(false);
+      expect(row.coverage?.providers.easyjet?.live_ready).toBeUndefined();
+    }
+  });
+
   it("restores shuffled subset inputs, deduplicates aliases in caller order, and keeps references local", async () => {
     const { vl, calls } = mockClient([
       {
@@ -296,6 +315,10 @@ describe("packages.reconcile", () => {
     ["missing result", { request_id: "req_cov", billing: null, results: [] }],
     ["duplicate result", { request_id: "req_cov", billing: null, results: [coverage(ID_A), coverage(ID_A)] }],
     ["unexpected ID", { request_id: "req_cov", billing: null, results: [coverage(ID_B)] }],
+    ["invalid readiness", { request_id: "req_cov", billing: null, results: [{
+      hotel_id: ID_A,
+      providers: { easyjet: { status: "mapped", live_ready: "false" } },
+    }] }],
     ["invalid provider state", { request_id: "req_cov", billing: null, results: [{
       hotel_id: ID_A,
       providers: { easyjet: { status: "unknown" } },

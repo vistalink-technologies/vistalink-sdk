@@ -7948,6 +7948,8 @@ export interface components {
              * @enum {string}
              */
             status: "mapped" | "unmapped" | "ambiguous";
+            /** Live Ready */
+            live_ready?: boolean | null;
         };
         /** HotelCoverage */
         HotelCoverage: {

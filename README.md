@@ -196,8 +196,10 @@ was made for that row. A missing provider means its status was not returned
 for this key. Keep ambiguous and unmapped rows separate. A failed request
 raises an error and does not return a partial inventory.
 
-Use only mapped hotels for that provider. Check the authenticated routes
-and validate the exact itinerary before requesting a paid quote.
+When a provider returns `live_ready: false`, keep its mapping status and skip
+live searches. An omitted or null value makes no claim about availability.
+For mapped hotels, check the authenticated routes and validate the exact
+itinerary before requesting a paid quote.
 The package guides include [Python](packages/python/README.md#reconcile-inventory)
 and [TypeScript](packages/typescript/README.md#reconcile-inventory) examples.
 
