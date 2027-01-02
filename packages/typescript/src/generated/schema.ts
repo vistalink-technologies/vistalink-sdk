@@ -7950,6 +7950,11 @@ export interface components {
             status: "mapped" | "unmapped" | "ambiguous";
             /** Live Ready */
             live_ready?: boolean | null;
+            /**
+             * Batch Group
+             * @description Response-local easyJet preview group by country and region. Does not grant access.
+             */
+            batch_group?: number | null;
         };
         /** HotelCoverage */
         HotelCoverage: {

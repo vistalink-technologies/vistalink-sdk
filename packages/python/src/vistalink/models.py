@@ -4562,6 +4562,15 @@ class ProviderCoverage(BaseModel):
     )
     status: Annotated[Literal["mapped", "unmapped", "ambiguous"], Field(title="Status")]
     live_ready: Annotated[bool | None, Field(title="Live Ready")] = None
+    batch_group: Annotated[
+        int | None,
+        Field(
+            description="Response-local easyJet preview group by country and region. Does not grant access.",
+            ge=1,
+            le=100,
+            title="Batch Group",
+        ),
+    ] = None
 
 
 class HotelCoverage(BaseModel):

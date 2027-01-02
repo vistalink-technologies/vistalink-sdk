@@ -193,8 +193,15 @@ def package_resolve(provider: str, source_hotel_ids: list[str]) -> Spec:
                 json={"provider": provider, "source_hotel_ids": source_hotel_ids}, auto_retry=False)
 
 
+def _package_coverage_response(body: Any) -> m.CoverageResponse:
+    # OpenAPI does not carry Pydantic's StrictInt semantics for batch_group.
+    # Coverage responses are JSON-native, so strict validation preserves the
+    # field's integer contract without edits to generated models.
+    return m.CoverageResponse.model_validate(body, strict=True)
+
+
 def package_coverage(hotel_ids: list[str]) -> Spec:
-    return Spec("POST", "/v2/packages/coverage", {200: model(m.CoverageResponse)},
+    return Spec("POST", "/v2/packages/coverage", {200: _package_coverage_response},
                 json={"hotel_ids": hotel_ids})
 
 

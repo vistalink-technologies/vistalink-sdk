@@ -1116,6 +1116,20 @@
               }
             ],
             "title": "Live Ready"
+          },
+          "batch_group": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Group",
+            "description": "Response-local easyJet preview group by country and region. Does not grant access."
           }
         },
         "type": "object",

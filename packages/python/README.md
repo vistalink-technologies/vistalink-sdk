@@ -58,8 +58,23 @@ prices. For validation or quotes, name a property with `hotel_id` or
 `source_hotel_id`, never both, and set `max_hotels=1`. EasyJet and TUI UK
 batches accept 2 to 30 distinct canonical `hotel_ids`. Set `max_hotels` to the
 list length and omit `hotel_id`, `source_hotel_id` and `board`. TUI UK batches
-also omit `check_in`. Read `batch_enabled` from the authenticated provider response.
-A missing flag defaults to false. Check the exact route before validation.
+also omit `check_in`. A missing `batch_enabled` flag defaults to false.
+Require the exact route and `batch_enabled is True` in public availability,
+then authenticated access, its batch flag and the exact route before validation.
+
+`ProviderCoverage.batch_group` is an optional nullable easyJet preview hint
+with values from 1 to 100. Group only mapped easyJet hotels with the same
+non-null hint from one `CoverageResponse`. For `packages.reconcile()`, use the
+pair `(coverage_request_id, batch_group)` as the group key because the integer
+can recur in later responses. Require the exact route and `batch_enabled is True` in public
+availability, plus `access == "available"`, the exact route and
+`batch_enabled is True` in the authenticated provider response. A
+`live_ready is False` result means skip quotes. Missing or null readiness
+makes no claim and is never permission by itself. A missing or null grouping
+hint or rows from separate coverage responses means single-hotel requests.
+Keep each batch within the endpoint's 2–30 distinct canonical hotel ID limit.
+The hint is not a supplier or canonical hotel ID, access grant, or availability
+signal. The SDK does not batch or quote from it automatically.
 
 The preview search can take about 130 seconds. The clients use a 150-second
 per-request timeout on package quote calls when they manage the HTTP client.

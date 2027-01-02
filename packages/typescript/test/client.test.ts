@@ -711,6 +711,7 @@ describe("package shopping preview", () => {
     const hotelIds = [
       "11111111-1111-4111-8111-111111111111",
       "22222222-2222-4222-8222-222222222222",
+      "33333333-3333-4333-8333-333333333333",
     ];
     const { vl, calls } = make([{
       status: 200,
@@ -719,10 +720,13 @@ describe("package shopping preview", () => {
         billing: null,
         results: [{
           hotel_id: hotelIds[0],
-          providers: { easyjet: { status: "mapped" }, tui_uk: { status: "ambiguous" } },
+          providers: { easyjet: { status: "mapped", batch_group: 7 }, tui_uk: { status: "ambiguous" } },
         }, {
           hotel_id: hotelIds[1],
           providers: { easyjet: { status: "unmapped" } },
+        }, {
+          hotel_id: hotelIds[2],
+          providers: { easyjet: { status: "mapped", batch_group: null } },
         }],
       },
     }]);
@@ -735,7 +739,25 @@ describe("package shopping preview", () => {
     expect(response.billing).toBeNull();
     expect(response.results[0].providers.easyjet?.status).toBe("mapped");
     expect(response.results[0].providers.tui_uk?.status).toBe("ambiguous");
+    expect(response.results[0].providers.easyjet?.batch_group).toBe(7);
+    expect(response.results[0].providers.easyjet?.live_ready).toBeUndefined();
     expect(response.results[1].providers.easyjet?.status).toBe("unmapped");
+    expect(response.results[1].providers.easyjet?.batch_group).toBeUndefined();
+    expect(response.results[2].providers.easyjet?.batch_group).toBeNull();
+  });
+
+  it.each([true, "7", 0, 101, 1.5])("rejects malformed coverage batch_group value %s", async (batchGroup) => {
+    const hotelId = "11111111-1111-4111-8111-111111111111";
+    const { vl } = make([{
+      status: 200,
+      body: {
+        request_id: "req_coverage",
+        billing: null,
+        results: [{ hotel_id: hotelId, providers: { easyjet: { status: "mapped", batch_group: batchGroup } } }],
+      },
+    }]);
+
+    await expect(vl.packages.coverage([hotelId])).rejects.toMatchObject({ code: "invalid_response" });
   });
 
   it("retains the canonical hotel ID returned on a package quote", async () => {

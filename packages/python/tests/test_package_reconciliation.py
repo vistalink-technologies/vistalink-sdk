@@ -132,6 +132,41 @@ def test_canonical_rows_need_no_resolve_access(vl):
     assert vl.router.calls.call_count == 1
 
 
+def test_coverage_keeps_optional_batch_group_without_inferencing_readiness(vl):
+    vl.router.post("/v2/packages/coverage").respond(200, json=receipt([
+        {"hotel_id": uid(0), "providers": {"easyjet": {"status": "mapped", "batch_group": 7}}},
+        {"hotel_id": uid(1), "providers": {"easyjet": {"status": "mapped", "batch_group": None}}},
+        {"hotel_id": uid(2), "providers": {"easyjet": {"status": "mapped"}}},
+    ], "coverage"))
+
+    result = vl.packages.coverage([uid(0), uid(1), uid(2)])
+
+    easyjet = [row.providers["easyjet"] for row in result.results]
+    assert easyjet[0].batch_group == 7
+    assert easyjet[1].batch_group is None
+    assert easyjet[2].batch_group is None
+    assert easyjet[0].live_ready is None
+
+
+@pytest.mark.parametrize("value", [True, False, "7", 1.0, 0, 101, -1])
+def test_coverage_rejects_non_strict_or_out_of_range_batch_group(vl, value):
+    vl.router.post("/v2/packages/coverage").respond(200, json=receipt([
+        {"hotel_id": uid(0), "providers": {"easyjet": {"status": "mapped", "batch_group": value}}},
+    ], "coverage"))
+
+    with pytest.raises(ValueError, match="batch_group"):
+        vl.packages.coverage([uid(0)])
+
+
+async def test_async_coverage_rejects_boolean_batch_group(avl):
+    avl.router.post("/v2/packages/coverage").respond(200, json=receipt([
+        {"hotel_id": uid(0), "providers": {"easyjet": {"status": "mapped", "batch_group": True}}},
+    ], "coverage"))
+
+    with pytest.raises(ValueError, match="batch_group"):
+        await avl.packages.coverage([uid(0)])
+
+
 async def test_mixed_inventory_preserves_resolver_input_indexes(avl):
     resolve = avl.router.post("/v2/hotels/resolve").respond(200, json=receipt([hit(1), hit(0)]))
     coverage = avl.router.post("/v2/packages/coverage").respond(200, json=receipt([covered(0), covered(1)]))
