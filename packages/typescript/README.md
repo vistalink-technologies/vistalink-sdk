@@ -428,3 +428,31 @@ establish an unmapped property. No price request is made.
 A provider can return a mapping while live searches are paused. When
 `live_ready` is false, keep the mapping and skip quotes. If the field is
 absent or null, check the provider and validate the trip before quoting.
+
+## Reconcile a supplier inventory
+
+`packages.reconcileSources(provider, rows)` keeps each local reference beside
+its exact supplier ID, resolves distinct IDs in input order, then checks
+coverage for the mapped canonical hotels. It accepts 1 to 50,000 rows and sends
+sequential batches of at most 100 IDs. EasyJet IDs must be reviewed relative
+hotel paths, TUI UK IDs must be six ASCII digits, and On the Beach IDs must be
+1 to 14 ASCII digits. Leading zeroes are preserved. Supplier resolution uses
+the account's source-lookup quota. Duplicate source IDs are sent once per
+import. Submitted IDs can count even when a worker is unavailable. A failed
+batch ends the import, and earlier batches may have consumed quota.
+
+```typescript
+const inventory = await vl.packages.reconcileSources("tui_uk", [
+  { reference: "local-1", source_hotel_id: "001234" },
+  { reference: "local-2", source_hotel_id: "005678" },
+]);
+for (const row of inventory) {
+  console.log(row.reference, row.status, row.hotel_id, row.coverage_request_id);
+}
+```
+
+Coverage confirms that the provider is currently `mapped` for each returned
+canonical hotel and preserves optional `live_ready` values. It does not include
+the supplier ID. Since source resolution and coverage are separate requests,
+the helper cannot detect a supplier ID replacement between them. It never
+requests prices.

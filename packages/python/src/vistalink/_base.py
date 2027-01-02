@@ -188,8 +188,13 @@ def package_providers() -> Spec:
     return Spec("GET", "/v2/packages/providers", {200: model(m.Catalogue)})
 
 
+def _package_source_response(body: Any) -> m.PackageSourceResolveResponse:
+    # A coerced boolean or string input index could join a different hotel.
+    return m.PackageSourceResolveResponse.model_validate(body, strict=True)
+
+
 def package_resolve(provider: str, source_hotel_ids: list[str]) -> Spec:
-    return Spec("POST", "/v2/packages/resolve", {200: model(m.PackageSourceResolveResponse)},
+    return Spec("POST", "/v2/packages/resolve", {200: _package_source_response},
                 json={"provider": provider, "source_hotel_ids": source_hotel_ids}, auto_retry=False)
 
 

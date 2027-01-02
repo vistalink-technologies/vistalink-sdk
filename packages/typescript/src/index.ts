@@ -44,6 +44,8 @@ export type {
   DeliveryListQuery,
   PackageReconcileRow,
   PackageReconcileResult,
+  PackageSourceInventoryRow,
+  PackageSourceInventoryResult,
 } from "./client.js";
 export { VistaLinkError, WebhookVerificationError, parseRetryAfter } from "./errors.js";
 export type { VistaLinkErrorCode, VistaLinkErrorInit } from "./errors.js";

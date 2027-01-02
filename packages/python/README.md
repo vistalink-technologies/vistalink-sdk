@@ -433,3 +433,38 @@ establish an unmapped property. No price request is made.
 A provider can return a mapping while live searches are paused. When
 `live_ready` is false, keep the mapping and skip quotes. If the field is
 absent or null, check the provider and validate the trip before quoting.
+
+### Import inventory by supplier hotel ID
+
+With a preview key enabled for supplier lookup, import one provider at a time.
+Keep IDs as strings so leading zeros survive. Use a relative hotel path for
+`easyjet`, six digits for `tui_uk` and up to 14 digits for `onthebeach`.
+Replace these example values with your inventory.
+
+```python
+rows = vl.packages.reconcile_sources("tui_uk", [
+    {"reference": "property-97", "source_hotel_id": "001234"},
+    {"reference": "property-98", "source_hotel_id": "005678"},
+])
+for row in rows:
+    if row.coverage is None:
+        print(row.reference, row.status, row.resolve_request_id)
+        continue
+    source = row.coverage.providers[row.provider]
+    print(row.reference, row.hotel_id, source.live_ready, row.coverage_request_id)
+```
+
+With `AsyncVistaLink`, await the same method. The client preserves order and
+duplicate references locally. Each call accepts 1–50,000 rows. It looks up each
+distinct supplier ID once in batches of up to 100, then checks coverage for
+mapped hotels only. Check your remaining lookup quota first. Earlier batches
+can consume quota even if a later request fails. A supplier lookup can also
+consume quota when its worker is unavailable. No price request is made.
+
+A failed request, conflicting ownership or missing source confirmation raises
+an error for the import. These separate requests cannot detect every change
+between snapshots, such as a replacement ID on a still-mapped hotel. Use the
+returned canonical ID for subsequent trip validation. A false `live_ready`
+means skip quotes. A missing flag gives no permission to quote. Confirm key
+access, route and dates separately. Group easyJet hints only within the same
+coverage request.
