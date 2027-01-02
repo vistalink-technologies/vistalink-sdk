@@ -1105,6 +1105,17 @@
               "ambiguous"
             ],
             "title": "Status"
+          },
+          "live_ready": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Ready"
           }
         },
         "type": "object",

@@ -4561,6 +4561,7 @@ class ProviderCoverage(BaseModel):
         extra="allow",
     )
     status: Annotated[Literal["mapped", "unmapped", "ambiguous"], Field(title="Status")]
+    live_ready: Annotated[bool | None, Field(title="Live Ready")] = None
 
 
 class HotelCoverage(BaseModel):

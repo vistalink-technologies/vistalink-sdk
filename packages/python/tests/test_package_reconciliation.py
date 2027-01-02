@@ -197,3 +197,20 @@ async def test_async_lookup_does_not_replay(avl, sleeps):
         await avl.packages.resolve("tui_uk", ["001234"])
     assert route.call_count == 1
     assert sleeps == []
+
+
+def test_paused_mapping_keeps_identity_and_does_not_quote(vl):
+    value = covered(0)
+    value["providers"]["tui_uk"]["live_ready"] = False
+    value["providers"]["easyjet"] = {"status": "unmapped"}
+    vl.router.post("/v2/packages/coverage").respond(200, json=receipt([value], "check"))
+    rows = vl.packages.reconcile([
+        {"reference": ref, "hotel_id": uid(0)} for ref in ["one", "two"]
+    ])
+    assert vl.router.calls.call_count == 1
+    assert [r.reference for r in rows] == ["one", "two"]
+    for row in rows:
+        assert row.coverage.providers["tui_uk"].status == "mapped"
+        assert row.coverage.providers["tui_uk"].live_ready is False
+        assert row.coverage.providers["easyjet"].live_ready is None
+        assert row.coverage_request_id == "check"

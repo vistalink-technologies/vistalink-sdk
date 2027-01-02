@@ -383,7 +383,8 @@ rows = vl.packages.reconcile([
 for row in rows:
     provider = row.coverage.providers.get("tui_uk") if row.coverage else None
     if provider and provider.status == "mapped":
-        print(row.reference, row.coverage.hotel_id, row.coverage_request_id)
+        action = "save mapping only" if provider.live_ready is False else "validate trip"
+        print(row.reference, row.coverage.hotel_id, action, row.coverage_request_id)
 ```
 
 Local references stay in the SDK. UUID-only imports skip resolution.
@@ -392,3 +393,7 @@ Exact and verified matches share coverage requests in groups of up to
 no coverage result. The SDK preserves input order and returns request IDs
 for troubleshooting. An unavailable provider or a failed lookup cannot
 establish an unmapped property. No price request is made.
+
+A provider can return a mapping while live searches are paused. When
+`live_ready` is false, keep the mapping and skip quotes. If the field is
+absent or null, check the provider and validate the trip before quoting.

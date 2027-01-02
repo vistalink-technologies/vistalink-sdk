@@ -1033,6 +1033,7 @@ export class PackagesResource extends Resource {
             !isRecord(provider)
             || typeof provider.status !== "string"
             || !["mapped", "unmapped", "ambiguous"].includes(provider.status)
+            || (provider.live_ready != null && typeof provider.live_ready !== "boolean")
           ) {
             throw invalidReconcileResponse("Package coverage returned an invalid provider state");
           }
