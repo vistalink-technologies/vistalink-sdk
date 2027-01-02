@@ -260,6 +260,22 @@ class Packages(_Resource):
             joined.add(batch, response)
         return joined.results()
 
+    def reconcile_sources(self, provider: str,
+        rows: Sequence[_reconcile.PackageSourceInventoryRow],
+    ) -> list[_reconcile.PackageSourceInventoryResult]:
+        """Resolve supplier inventory against current coverage without requesting prices."""
+        joined = _reconcile.SourceInventory(provider, rows)
+        for start in range(0, len(joined.sources), 100):
+            batch = joined.sources[start:start + 100]
+            resolved = self.resolve(provider, batch)
+            joined.resolve(batch, resolved)
+        ids = list(joined.owners)
+        for start in range(0, len(ids), 100):
+            batch = ids[start:start + 100]
+            response = self.coverage(batch)
+            joined.cover(batch, response)
+        return joined.results()
+
     def validate(self, body: b.Body) -> m.Validation:
         """Validate eligibility and maximum charge without contacting a supplier."""
         return self._c._send(b.package_validate(body))

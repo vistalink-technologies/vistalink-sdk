@@ -24,6 +24,20 @@ export interface PackageReconcileResult {
   resolve_request_id: string | null;
   coverage_request_id: string | null;
 }
+export interface PackageSourceInventoryRow {
+  reference: string;
+  source_hotel_id: string;
+}
+export interface PackageSourceInventoryResult {
+  reference: string;
+  source_hotel_id: string;
+  provider: S["PackageSourceResolveRequest"]["provider"];
+  status: S["PackageSourceResolveResult"]["status"];
+  hotel_id: string | null;
+  coverage: S["HotelCoverage"] | null;
+  resolve_request_id: string;
+  coverage_request_id: string | null;
+}
 export type Job = S["Job"];
 export type JobStatus = Job["status"];
 export type Booking = S["Booking"];
@@ -438,6 +452,7 @@ class Resource {
 }
 
 const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NIL_UUID = "00000000-0000-0000-0000-000000000000";
 
 function isCanonicalUuid(value: string): boolean {
   return CANONICAL_UUID.test(value);
@@ -502,6 +517,23 @@ function copyHotelCoverage(coverage: S["HotelCoverage"]): S["HotelCoverage"] {
       Object.entries(coverage.providers).map(([provider, value]) => [provider, { ...value }]),
     ),
   };
+}
+
+function isValidPackageSourceHotelId(
+  provider: S["PackageSourceResolveRequest"]["provider"],
+  sourceHotelId: string,
+): boolean {
+  if (provider === "tui_uk") return /^[0-9]{6}$/.test(sourceHotelId);
+  if (provider === "onthebeach") return /^[0-9]{1,14}$/.test(sourceHotelId);
+  if (
+    sourceHotelId.length < 2
+    || sourceHotelId.length > 500
+    || !sourceHotelId.startsWith("/")
+    || /\s|\/\/|[?#\\]|\.\./u.test(sourceHotelId)
+  ) {
+    return false;
+  }
+  return !sourceHotelId.slice(1).split("/").some((segment) => segment === ".");
 }
 
 export class HotelsResource extends Resource {
@@ -905,6 +937,190 @@ export class PackagesResource extends Resource {
       this.vl.raw.POST("/v2/packages/coverage", { body: { hotel_ids: hotelIds }, ...opts }) as Promise<FetchResult<S["CoverageResponse"]>>,
     );
     return validatePackageCoverageResponse(response);
+  }
+
+  /**
+   * Resolve a supplier inventory for one provider, then check VistaLink coverage.
+   * Supplier lookup uses the provider's source-resolution quota. The helper does
+   * not quote packages and keeps local references out of both requests.
+   */
+  async reconcileSources(
+    provider: S["PackageSourceResolveRequest"]["provider"],
+    rows: readonly PackageSourceInventoryRow[],
+    opts?: RequestOptions,
+  ): Promise<PackageSourceInventoryResult[]> {
+    if (!["easyjet", "onthebeach", "tui_uk"].includes(provider)) {
+      throw new TypeError("packages.reconcileSources requires a supported provider");
+    }
+    if (!Array.isArray(rows) || rows.length < 1 || rows.length > 50_000) {
+      throw new RangeError("packages.reconcileSources requires between 1 and 50,000 rows");
+    }
+
+    const references: string[] = [];
+    const sourceHotelIdsByRow: string[] = [];
+    const sourceIndexByRow: number[] = [];
+    const uniqueSourceHotelIds: string[] = [];
+    const sourceIndexById = new Map<string, number>();
+
+    // Validate and snapshot every row before sending the quota-consuming lookup.
+    for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+      const row = rows[rowIndex] as PackageSourceInventoryRow | null | undefined;
+      if (!row || typeof row !== "object") {
+        throw new TypeError(`packages.reconcileSources row ${rowIndex} must be an object`);
+      }
+      const reference = row.reference;
+      const sourceHotelId = row.source_hotel_id;
+      if (typeof reference !== "string" || reference.trim().length === 0) {
+        throw new TypeError(`packages.reconcileSources row ${rowIndex} requires a nonempty reference`);
+      }
+      if (typeof sourceHotelId !== "string" || !isValidPackageSourceHotelId(provider, sourceHotelId)) {
+        throw new TypeError(`packages.reconcileSources row ${rowIndex} has an invalid ${provider} source hotel ID`);
+      }
+
+      references.push(reference);
+      sourceHotelIdsByRow.push(sourceHotelId);
+      let sourceIndex = sourceIndexById.get(sourceHotelId);
+      if (sourceIndex === undefined) {
+        sourceIndex = uniqueSourceHotelIds.length;
+        sourceIndexById.set(sourceHotelId, sourceIndex);
+        uniqueSourceHotelIds.push(sourceHotelId);
+      }
+      sourceIndexByRow.push(sourceIndex);
+    }
+
+    const resolutionBySource: Array<{
+      status: S["PackageSourceResolveResult"]["status"];
+      hotelId: string | null;
+      requestId: string;
+    } | null> = Array.from({ length: uniqueSourceHotelIds.length }, () => null);
+    const sourceByCanonicalHotelId = new Map<string, string>();
+
+    for (let start = 0; start < uniqueSourceHotelIds.length; start += 100) {
+      const chunk = uniqueSourceHotelIds.slice(start, start + 100);
+      const response: unknown = await this.resolve(provider, chunk, opts);
+      if (!isRecord(response)) {
+        throw invalidReconcileResponse("Package source resolution returned an invalid response");
+      }
+      if (response.billing !== null) {
+        throw invalidReconcileResponse("Package source resolution returned non-null billing");
+      }
+      const requestId = requireRequestId(response.request_id, "package source resolution");
+      if (!Array.isArray(response.results)) {
+        throw invalidReconcileResponse("Package source resolution results must be an array");
+      }
+
+      const resultsByInput = new Map<number, {
+        status: S["PackageSourceResolveResult"]["status"];
+        hotelId: string | null;
+      }>();
+      for (const result of response.results as unknown[]) {
+        if (!isRecord(result) || !Number.isInteger(result.input)) {
+          throw invalidReconcileResponse("Package source resolution returned a result with an invalid input index");
+        }
+        const input = result.input as number;
+        if (input < 0 || input >= chunk.length) {
+          throw invalidReconcileResponse("Package source resolution returned an unexpected input index");
+        }
+        if (resultsByInput.has(input)) {
+          throw invalidReconcileResponse("Package source resolution returned a duplicate input index");
+        }
+        if (typeof result.status !== "string" || !["mapped", "unmapped", "ambiguous"].includes(result.status)) {
+          throw invalidReconcileResponse("Package source resolution returned an invalid status");
+        }
+
+        let hotelId: string | null = null;
+        if (result.status === "mapped") {
+          if (
+            typeof result.hotel_id !== "string"
+            || !isCanonicalUuid(result.hotel_id)
+            || result.hotel_id.toLowerCase() === NIL_UUID
+          ) {
+            throw invalidReconcileResponse("A mapped source result returned a malformed hotel UUID");
+          }
+          hotelId = result.hotel_id.toLowerCase();
+        } else if (result.hotel_id !== null) {
+          throw invalidReconcileResponse("An unmapped or ambiguous source result must include a null hotel ID");
+        }
+        resultsByInput.set(input, {
+          status: result.status as S["PackageSourceResolveResult"]["status"],
+          hotelId,
+        });
+      }
+      if (resultsByInput.size !== chunk.length) {
+        throw invalidReconcileResponse("Package source resolution omitted one or more input results");
+      }
+
+      for (let input = 0; input < chunk.length; input += 1) {
+        const result = resultsByInput.get(input);
+        if (!result) {
+          throw invalidReconcileResponse("Package source resolution omitted one or more input results");
+        }
+        const sourceHotelId = chunk[input];
+        if (result.hotelId !== null) {
+          const priorSourceHotelId = sourceByCanonicalHotelId.get(result.hotelId);
+          if (priorSourceHotelId !== undefined && priorSourceHotelId !== sourceHotelId) {
+            throw invalidReconcileResponse("Different source hotel IDs resolved to the same canonical hotel UUID");
+          }
+          sourceByCanonicalHotelId.set(result.hotelId, sourceHotelId);
+        }
+        resolutionBySource[start + input] = { ...result, requestId };
+      }
+    }
+
+    const uniqueHotelIds = Array.from(sourceByCanonicalHotelId.keys());
+
+    const coverageByHotelId = new Map<string, { coverage: S["HotelCoverage"]; requestId: string }>();
+    for (let start = 0; start < uniqueHotelIds.length; start += 100) {
+      const chunk = uniqueHotelIds.slice(start, start + 100);
+      const response = await this.coverage(chunk, opts);
+      const expected = new Set(chunk);
+      const resultsByHotelId = new Map<string, S["HotelCoverage"]>();
+      for (const result of response.results) {
+        if (typeof result.hotel_id !== "string" || !isCanonicalUuid(result.hotel_id)) {
+          throw invalidReconcileResponse("Package coverage returned a malformed hotel UUID");
+        }
+        const hotelId = result.hotel_id.toLowerCase();
+        if (!expected.has(hotelId)) {
+          throw invalidReconcileResponse("Package coverage returned an unexpected hotel UUID");
+        }
+        if (resultsByHotelId.has(hotelId)) {
+          throw invalidReconcileResponse("Package coverage returned a duplicate hotel UUID");
+        }
+        const providerCoverage = result.providers?.[provider];
+        if (!providerCoverage || providerCoverage.status !== "mapped") {
+          throw invalidReconcileResponse("Package coverage did not confirm the resolved provider mapping");
+        }
+        resultsByHotelId.set(hotelId, result);
+      }
+      if (resultsByHotelId.size !== chunk.length) {
+        throw invalidReconcileResponse("Package coverage omitted one or more hotel results");
+      }
+      for (const hotelId of chunk) {
+        const coverage = resultsByHotelId.get(hotelId);
+        if (!coverage) {
+          throw invalidReconcileResponse("Package coverage omitted one or more hotel results");
+        }
+        coverageByHotelId.set(hotelId, { coverage, requestId: response.request_id });
+      }
+    }
+
+    return references.map((reference, rowIndex) => {
+      const resolved = resolutionBySource[sourceIndexByRow[rowIndex]];
+      if (!resolved) {
+        throw invalidReconcileResponse("Package source resolution omitted one or more input results");
+      }
+      const coverageEntry = resolved.hotelId === null ? undefined : coverageByHotelId.get(resolved.hotelId);
+      return {
+        reference,
+        source_hotel_id: sourceHotelIdsByRow[rowIndex],
+        provider,
+        status: resolved.status,
+        hotel_id: resolved.hotelId,
+        coverage: coverageEntry ? copyHotelCoverage(coverageEntry.coverage) : null,
+        resolve_request_id: resolved.requestId,
+        coverage_request_id: coverageEntry?.requestId ?? null,
+      };
+    });
   }
 
   /**

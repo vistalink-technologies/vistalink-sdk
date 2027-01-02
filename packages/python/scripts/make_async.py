@@ -82,6 +82,7 @@ for a, b in [
     ("job = self.wait(job_id,", "job = await self.wait(job_id,"),
     ("return job, self.download(job)", "return job, await self.download(job)"),
     ("resolved = self._c.hotels.resolve(", "resolved = await self._c.hotels.resolve("),
+    ("resolved = self.resolve(provider, batch)", "resolved = await self.resolve(provider, batch)"),
     ("response = self.coverage(batch)", "response = await self.coverage(batch)"),
     ("r = self.get(", "r = await self.get("),
     ("return self.run(", "return await self.run("),
