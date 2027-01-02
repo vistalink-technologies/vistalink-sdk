@@ -56,9 +56,9 @@ PyPI `vistalink` were reserved at 0.0.1; the unscoped npm `vistalink` still
   bookings: `/v2/bookings`, `/v2/rates/batch`, `/v2/rooms/reconcile`, and
   `/v2/rates` when `freshness: "live"`. The package preview's
   `/v2/packages/quotes` also always sends a key. The caller can override it,
-  and retries resend the same key. Multi-hotel package quotes make one HTTP
-  attempt and are not split, so callers can retry explicitly with the saved
-  key and identical body.
+  and retries resend the same key. Multi-hotel and On the Beach package quotes
+  make one HTTP attempt. Keep the key and identical request body together
+  for recovery after an uncertain result.
 - Free test keys can try live direct rates through `/v2/rates` for one stay,
   with up to 10 submitted hotel inputs per job and 30 per workspace per UTC
   day. The daily count includes repeated, unresolved and alias inputs, while
@@ -68,8 +68,8 @@ PyPI `vistalink` were reserved at 0.0.1; the unscoped npm `vistalink` still
   live refreshes through hotel detail.
 - Retries on 429 (honouring `Retry-After`) and 503 with jittered exponential
   backoff. A Free live-rates daily-cap 429 returns immediately because its
-  `Retry-After` points to the UTC reset. Multi-hotel package quote calls are
-  single-attempt to avoid automatic billable replays.
+  `Retry-After` points to the UTC reset. Multi-hotel and On the Beach package
+  quote calls make one attempt to avoid automatic billable replays.
 - Errors come back as `VistaLinkError{code, message, requestId, status,
   details}`. `code` is the API's `error.code`.
 - `jobs.wait` / `bookings.wait` / `quotes.wait` polling, `jobs.download` for buffered `rates.batch`
@@ -220,6 +220,21 @@ hotel ID, an access grant, or an availability signal. The SDKs do not batch or
 quote from it automatically.
 The package guides include [Python](packages/python/README.md#reconcile-inventory)
 and [TypeScript](packages/typescript/README.md#reconcile-inventory) examples.
+
+## Continue an exact On the Beach search
+
+For a single mapped hotel, pair the exact submitted trip with its response.
+Python `client.packages.next_page(trip, quote)` and TypeScript
+`client.packages.nextPage(trip, quote)` return a candidate page number only
+for a free, incomplete hotel search with contiguous progress. Neither method
+sends a request. A missing suggestion means stop. It says nothing about
+whether the hotel is sold out.
+
+To continue, change only `page`, validate again and use a new idempotency
+key for the changed request. Each new quote may incur a charge. A refusal
+or pause ends the search. When `comparison_gaps` contains
+`partial_price_comparison`, the prices used for outlier checks cover only
+part of the search. A match can leave cheaper offers unobserved.
 
 ## Hotel-only Expedia preview
 

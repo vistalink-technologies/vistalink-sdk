@@ -334,7 +334,7 @@ export class VistaLink {
       { ...retry, timeoutMs: opts.timeoutMs === undefined ? 150_000 : opts.timeoutMs },
       this.sleep,
     );
-    const packageBatchQuoteFetch = retryingFetch(
+    const singleAttemptQuoteFetch = retryingFetch(
       baseFetch,
       { ...retry, maxRetries: 0, timeoutMs: opts.timeoutMs === undefined ? 150_000 : opts.timeoutMs },
       this.sleep,
@@ -344,9 +344,12 @@ export class VistaLink {
       // Every submitted supplier ID can consume the team's allowance, even after a timeout.
       if (path.endsWith("/v2/packages/resolve") && request.method === "POST") return sourceLookupFetch(request);
       if (path.endsWith("/v2/packages/quotes") && request.method === "POST") {
-        const body = await request.clone().json().catch(() => null) as { hotel_ids?: unknown } | null;
+        const body = await request.clone().json().catch(() => null) as { hotel_ids?: unknown; provider?: unknown } | null;
         // A batch is one billable observation. Let callers retry it explicitly with its saved key.
-        return Array.isArray(body?.hotel_ids) ? packageBatchQuoteFetch(request) : packageQuoteFetch(request);
+        if (Array.isArray(body?.hotel_ids)) return singleAttemptQuoteFetch(request);
+        // On the Beach pages are separately billed observations. Each page is one attempt.
+        if (body?.provider === "onthebeach") return singleAttemptQuoteFetch(request);
+        return packageQuoteFetch(request);
       }
       return defaultFetch(request);
     };
@@ -1102,5 +1105,59 @@ export class PackagesResource extends Resource {
         headers: opts?.headers,
       }),
     );
+  }
+
+  /**
+   * Return the next On the Beach page only for a matching, incomplete hotel search.
+   * This is a synchronous response check and never sends a request.
+   */
+  nextPage(trip: S["Trip"], quote: S["QuoteResponse"]): number | null {
+    if (!isRecord(trip) || !isRecord(quote)) return null;
+    if (trip.provider !== "onthebeach" || trip.max_hotels !== 1 || trip.hotel_ids != null) return null;
+
+    const hasHotelId = trip.hotel_id !== undefined && trip.hotel_id !== null;
+    const hasSourceHotelId = trip.source_hotel_id !== undefined && trip.source_hotel_id !== null;
+    if (hasHotelId === hasSourceHotelId) return null;
+    const hotelReference = hasHotelId ? trip.hotel_id : trip.source_hotel_id;
+    if (typeof hotelReference !== "string" || hotelReference.trim().length === 0) return null;
+
+    const clientReference = trip.client_reference ?? null;
+    if (
+      (clientReference !== null && (typeof clientReference !== "string" || clientReference.trim().length === 0))
+      || quote.client_reference !== clientReference
+    ) return null;
+
+    const requestedPage = trip.page === undefined ? 1 : trip.page;
+    if (typeof requestedPage !== "number" || !Number.isSafeInteger(requestedPage) || requestedPage < 1 || requestedPage > 1000) return null;
+    if (
+      quote.status !== "unknown"
+      || quote.reason !== "hotel_search_incomplete"
+      || quote.complete !== false
+      || quote.truncated !== false
+      || quote.billing !== null
+      || quote.retry_after_s !== null
+      || (quote.hotel_results !== undefined && quote.hotel_results !== null)
+      || !Array.isArray(quote.offers)
+      || quote.offers.length !== 0
+      || !isRecord(quote.coverage)
+    ) return null;
+
+    const pages = quote.coverage.pages;
+    const pagesRemaining = quote.coverage.pages_remaining;
+    if (
+      !Array.isArray(pages)
+      || pages.length < 1
+      || pages.length > 4
+      || typeof pagesRemaining !== "number"
+      || !Number.isSafeInteger(pagesRemaining)
+      || pagesRemaining <= 0
+    ) return null;
+    for (let index = 0; index < pages.length; index++) {
+      const page = pages[index];
+      if (typeof page !== "number" || !Number.isSafeInteger(page) || page !== requestedPage + index) return null;
+    }
+
+    const nextPage = requestedPage + pages.length;
+    return Number.isSafeInteger(nextPage) && nextPage <= 1000 ? nextPage : null;
   }
 }

@@ -209,10 +209,50 @@ def package_validate(body: Body) -> Spec:
     return Spec("POST", "/v2/packages/validate", {200: model(m.Validation)}, json=dump(body))
 
 
+def _otb_quote(body: Any) -> m.QuoteResponse:
+    # Preserve wire types before Pydantic can turn true or "1" into a page number.
+    if isinstance(body, dict) and body.get("reason") == "hotel_search_incomplete":
+        return m.QuoteResponse.model_validate(body, strict=True)
+    return m.QuoteResponse.model_validate(body)
+
+
 def package_quotes(body: Body, idempotency_key: str | None) -> Spec:
     payload = dump(body)
-    return Spec("POST", "/v2/packages/quotes", {200: model(m.QuoteResponse)}, json=payload,
-                idempotency_key=_idem(idempotency_key), auto_retry=payload.get("hotel_ids") is None)
+    beach = payload.get("provider") == "onthebeach"
+    return Spec("POST", "/v2/packages/quotes", {200: _otb_quote if beach else model(m.QuoteResponse)},
+                json=payload, idempotency_key=_idem(idempotency_key),
+                auto_retry=not beach and payload.get("hotel_ids") is None)
+
+
+def package_next_page(body: Body, quote: m.QuoteResponse) -> int | None:
+    trip = dump(body)
+    page = trip.get("page", 1)
+    reference = trip.get("client_reference")
+    ids = [trip.get(k) for k in ("hotel_id", "source_hotel_id") if trip.get(k) is not None]
+    if (
+        trip.get("provider") != "onthebeach"
+        or type(trip.get("max_hotels")) is not int or trip["max_hotels"] != 1
+        or trip.get("hotel_ids") is not None
+        or len(ids) != 1 or not isinstance(ids[0], str) or not ids[0].strip()
+        or type(page) is not int or not 1 <= page < 1000
+        or (reference is not None and (not isinstance(reference, str) or not reference.strip()))
+        or reference != quote.client_reference
+        or quote.status != "unknown" or quote.reason != "hotel_search_incomplete"
+        or quote.complete is not False or quote.truncated is not False
+        or quote.billing is not None or quote.retry_after_s is not None
+        or quote.hotel_results is not None or quote.offers != []
+        or quote.coverage is None
+    ):
+        return None
+    pages, remaining = quote.coverage.pages, quote.coverage.pages_remaining
+    if (
+        type(remaining) is not int or not 0 < remaining <= 2**53 - 1
+        or not pages or len(pages) > 4
+        or any(type(n) is not int or n != page + i for i, n in enumerate(pages))
+        or pages[-1] >= 1000
+    ):
+        return None
+    return pages[-1] + 1
 
 
 def rates(body: Body, idempotency_key: str | None) -> Spec:

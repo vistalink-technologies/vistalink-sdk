@@ -77,6 +77,16 @@ per-attempt timeout for that route by default. An explicit `timeoutMs` overrides
 it. Persist the exact body and idempotency key before the first billable search.
 Reusing both lets a caller retry safely after a process restart.
 
+Single On the Beach page quotes use one HTTP attempt per call. A transport
+failure, 429 or 503 is returned without an automatic retry. To continue an
+incomplete search, pair the quote with the exact trip used for that request and
+call `packages.nextPage(trip, quote)`. It returns a page only for a matching
+On the Beach single-hotel result with contiguous page coverage and no offers.
+It is a synchronous check and sends no request. Validate each trip that uses a
+returned page before quoting it, then use a new idempotency key for that page.
+Keep each page's exact body and key if you need to retry that same page
+explicitly.
+
 ```ts
 const preview = new VistaLink({
   apiKey: process.env.VISTALINK_API_KEY,
@@ -107,6 +117,23 @@ if (validation.access === "available") {
   console.log(providers, quotes.offers);
 }
 console.log(coverage.results);
+```
+
+```ts
+// Use a released route and replace this example with your verified supplier ID.
+const beachTrip = { ...trip, provider: "onthebeach", origin: "MAN", destination: "FAO",
+  hotel_id: undefined, source_hotel_id: "000123", client_reference: "beach-search-1" };
+const firstCheck = await preview.packages.validate(beachTrip);
+if (firstCheck.access === "available") {
+  const quote = await preview.packages.quotes(beachTrip, {
+    idempotencyKey: process.env.PACKAGE_PAGE_1_IDEMPOTENCY_KEY!,
+  });
+  const page = preview.packages.nextPage(beachTrip, quote);
+  if (page !== null) {
+    // Let the caller decide whether to request another potentially billable quote.
+    console.log("Next trip to validate", { ...beachTrip, page });
+  }
+}
 ```
 
 For a batch, call `validate` first and only quote when `access` is `available`.
