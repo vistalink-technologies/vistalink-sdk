@@ -15,6 +15,17 @@ const trip = {
 };
 
 describe("packages CLI preview", () => {
+  it("makes one attempt when an On the Beach page is unavailable", async () => {
+    const body = { ...trip, provider: "onthebeach", origin: "MAN", destination: "FAO", page: 5 };
+    const h = harness(() => ({ status: 503, body: { error: { code: "unavailable", message: "stop" } } }));
+    const exit = await h.run(["packages", "quotes", "--data", JSON.stringify(body),
+      "--idempotency-key", "second-window", "--json"]);
+    expect(exit).not.toBe(0);
+    expect(h.sent).toHaveLength(1);
+    expect(h.sent[0].body).toEqual(body);
+    expect(h.sent[0].headers.get("idempotency-key")).toBe("second-window");
+  });
+
   it("discovers released airport pairs", async () => {
     const providers = [
       { provider: "tui_uk", routes: ["LGW-TFS"], batch_enabled: true },

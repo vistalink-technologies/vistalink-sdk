@@ -101,6 +101,14 @@ the same provider returns `access: "available"` and `batch_enabled: true`.
 Treat a missing flag as disabled. Public availability alone cannot confirm
 access for your key.
 
+On the Beach quotes make one HTTP attempt. For an exact hotel, consider
+another page only after an uncharged, untruncated `unknown` result with
+`reason: "hotel_search_incomplete"`, no offers and no retry hint. Check that
+`coverage.pages` lists one to four consecutive pages starting at the requested
+page and `coverage.pages_remaining` is positive. For example, after pages
+1–4, change only `page` to 5. Validate again and use a new key for the
+changed quote. Stop at a match, pause, refusal, missing progress or page 1000.
+
 EasyJet and TUI UK batch trips can instead supply 2 to 30 distinct canonical
 `hotel_ids`, with `max_hotels` equal to the list length. Omit `hotel_id`,
 `source_hotel_id` and `board`, and omit `check_in` for TUI UK. Validate the

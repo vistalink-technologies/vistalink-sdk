@@ -266,6 +266,11 @@ class Packages(_Resource):
         """Validate eligibility and maximum charge without contacting a supplier."""
         return await self._c._send(b.package_validate(body))
 
+    @staticmethod
+    def next_page(trip: b.Body, quote: m.QuoteResponse) -> int | None:
+        """Suggest the next On the Beach page for this exact request and response without I/O."""
+        return b.package_next_page(trip, quote)
+
     async def quotes(self, body: b.Body, *, idempotency_key: str | None = None) -> m.QuoteResponse:
         """Observe package offers. Supply and persist a key to resume after a process restart."""
         return await self._c._send(b.package_quotes(body, idempotency_key))

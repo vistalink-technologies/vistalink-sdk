@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { VistaLink, VistaLinkError, bookingNextStep, isJob, parseNdjson, type Booking, type RatesResponse } from "../src/index.js";
+import { VistaLink, VistaLinkError, bookingNextStep, isJob, parseNdjson, type Booking, type QuoteResponse, type RatesResponse, type Trip } from "../src/index.js";
 import { JOB, mockFetch, noSleep } from "./helpers.js";
 
 const make = (replies: Parameters<typeof mockFetch>[0], extra: Record<string, unknown> = {}) => {
@@ -790,6 +790,175 @@ describe("package shopping preview", () => {
     expect(calls[0].body).not.toHaveProperty("source_hotel_id");
   });
 
+  it("returns the next contiguous On the Beach page without making a request", () => {
+    const { vl, calls } = make([]);
+    const onTheBeachTrip = {
+      provider: "onthebeach",
+      origin: "LGW",
+      destination: "TFS",
+      departure_date: "2027-10-12",
+      nights: 7,
+      rooms: [{ adults: 2, children_ages: [] }],
+      currency: "GBP",
+      max_hotels: 1,
+      source_hotel_id: "000123",
+      client_reference: "beach-search-1",
+    } satisfies Trip;
+    const incompleteQuote: QuoteResponse = {
+      request_id: "req_beach_page_1",
+      billing: null,
+      truncated: false,
+      client_reference: "beach-search-1",
+      status: "unknown",
+      offers: [],
+      hotel_results: null,
+      complete: false,
+      cached: null,
+      coverage: { pages: [1, 2], pages_remaining: 3 },
+      reason: "hotel_search_incomplete",
+      retry_after_s: null,
+    };
+
+    expect(vl.packages.nextPage(onTheBeachTrip, incompleteQuote)).toBe(3);
+    expect(calls).toEqual([]);
+  });
+
+  it("uses page one by default and treats an omitted trip reference as null", () => {
+    const { vl } = make([]);
+    const onTheBeachTrip = {
+      provider: "onthebeach",
+      origin: "LGW",
+      destination: "TFS",
+      departure_date: "2027-10-12",
+      nights: 7,
+      rooms: [{ adults: 2, children_ages: [] }],
+      currency: "GBP",
+      max_hotels: 1,
+      hotel_id: "11111111-1111-4111-8111-111111111111",
+    } satisfies Trip;
+    const incompleteQuote = {
+      request_id: "req_beach_page_1",
+      billing: null,
+      truncated: false,
+      client_reference: null,
+      status: "unknown",
+      offers: [],
+      complete: false,
+      cached: null,
+      coverage: { pages: [1], pages_remaining: 1 },
+      reason: "hotel_search_incomplete",
+      retry_after_s: null,
+    } satisfies QuoteResponse;
+
+    expect(vl.packages.nextPage(onTheBeachTrip, incompleteQuote)).toBe(2);
+    expect(vl.packages.nextPage({ ...onTheBeachTrip, client_reference: " " }, incompleteQuote)).toBeNull();
+    expect(vl.packages.nextPage(onTheBeachTrip, { ...incompleteQuote, client_reference: "different" })).toBeNull();
+  });
+
+  it.each([
+    ["different provider", { provider: "easyjet" }],
+    ["multiple hotels", { max_hotels: 2 }],
+    ["no exact hotel reference", { hotel_id: null, source_hotel_id: null }],
+    ["both exact hotel references", { hotel_id: "11111111-1111-4111-8111-111111111111", source_hotel_id: "source-1" }],
+    ["blank source hotel reference", { source_hotel_id: "  " }],
+    ["hotel ID batch", { hotel_ids: [] }],
+    ["null page", { page: null }],
+    ["fractional page", { page: 1.5 }],
+    ["page below range", { page: 0 }],
+    ["page above range", { page: 1001 }],
+    ["unsafe page", { page: Number.MAX_SAFE_INTEGER + 1 }],
+  ])("fails closed for malformed trip data with %s", (_label, tripChanges) => {
+    const { vl } = make([]);
+    const validTrip = {
+      provider: "onthebeach",
+      origin: "LGW",
+      destination: "TFS",
+      departure_date: "2027-10-12",
+      nights: 7,
+      rooms: [{ adults: 2, children_ages: [] }],
+      currency: "GBP",
+      max_hotels: 1,
+      source_hotel_id: "000123",
+      client_reference: "beach-search-1",
+    };
+    const validQuote: QuoteResponse = {
+      request_id: "req_beach_page_1",
+      billing: null,
+      truncated: false,
+      client_reference: "beach-search-1",
+      status: "unknown",
+      offers: [],
+      hotel_results: null,
+      complete: false,
+      cached: null,
+      coverage: { pages: [1], pages_remaining: 1 },
+      reason: "hotel_search_incomplete",
+      retry_after_s: null,
+    };
+
+    expect(vl.packages.nextPage(
+      { ...validTrip, ...tripChanges } as unknown as Trip,
+      validQuote,
+    )).toBeNull();
+  });
+
+  it.each([
+    ["offers status", { status: "offers" }],
+    ["different reason", { reason: "provider_unavailable" }],
+    ["complete response", { complete: true }],
+    ["truncated response", { truncated: true }],
+    ["non-null billing", { billing: { amount: "0.01", currency: "USD", sku: "packages.live", units: 1 } }],
+    ["non-null retry delay", { retry_after_s: 1 }],
+    ["hotel results", { hotel_results: [] }],
+    ["offers", { offers: [{}] }],
+    ["missing pages", { coverage: { pages_remaining: 1 } }],
+    ["null pages", { coverage: { pages: null, pages_remaining: 1 } }],
+    ["empty pages", { coverage: { pages: [], pages_remaining: 1 } }],
+    ["more than four pages", { coverage: { pages: [1, 2, 3, 4, 5], pages_remaining: 1 } }],
+    ["wrong starting page", { coverage: { pages: [2], pages_remaining: 1 } }],
+    ["noncontiguous pages", { coverage: { pages: [1, 3], pages_remaining: 1 } }],
+    ["noninteger page coverage", { coverage: { pages: [1.5], pages_remaining: 1 } }],
+    ["unsafe page coverage", { coverage: { pages: [Number.MAX_SAFE_INTEGER + 1], pages_remaining: 1 } }],
+    ["zero pages remaining", { coverage: { pages: [1], pages_remaining: 0 } }],
+    ["fractional pages remaining", { coverage: { pages: [1], pages_remaining: 1.5 } }],
+    ["unsafe pages remaining", { coverage: { pages: [1], pages_remaining: Number.MAX_SAFE_INTEGER + 1 } }],
+    ["missing pages remaining", { coverage: { pages: [1] } }],
+    ["next page over limit", { coverage: { pages: [1000], pages_remaining: 1 } }],
+  ])("fails closed for quote data with %s", (_label, quoteChanges) => {
+    const { vl } = make([]);
+    const onTheBeachTrip = {
+      provider: "onthebeach",
+      origin: "LGW",
+      destination: "TFS",
+      departure_date: "2027-10-12",
+      nights: 7,
+      rooms: [{ adults: 2, children_ages: [] }],
+      currency: "GBP",
+      max_hotels: 1,
+      source_hotel_id: "000123",
+      client_reference: "beach-search-1",
+    } satisfies Trip;
+    const validQuote = {
+      request_id: "req_beach_page_1",
+      billing: null,
+      truncated: false,
+      client_reference: "beach-search-1",
+      status: "unknown",
+      offers: [],
+      hotel_results: null,
+      complete: false,
+      cached: null,
+      coverage: { pages: [1], pages_remaining: 1 },
+      reason: "hotel_search_incomplete",
+      retry_after_s: null,
+    };
+
+    expect(vl.packages.nextPage(
+      onTheBeachTrip,
+      { ...validQuote, ...quoteChanges } as unknown as QuoteResponse,
+    )).toBeNull();
+  });
+
   it("validates easyJet and TUI UK batches before one ordered quote request", async () => {
     const hotelIds = [
       "11111111-1111-4111-8111-111111111111",
@@ -897,6 +1066,40 @@ describe("package shopping preview", () => {
     ]);
 
     await expect(vl.packages.quotes(batch, { idempotencyKey: "saved-batch-1" })).rejects.toBeInstanceOf(VistaLinkError);
+
+    expect(calls).toHaveLength(1);
+    expect(sleeps).toEqual([]);
+  });
+
+  it.each([429, 503])("does not retry a single On the Beach quote after HTTP %i", async (status) => {
+    const onTheBeachTrip = {
+      ...trip,
+      provider: "onthebeach",
+      hotel_id: undefined,
+      source_hotel_id: "000123",
+    };
+    const { vl, calls, sleeps } = make([
+      { status, body: { error: { code: "unavailable", message: "retry" } } },
+    ]);
+
+    await expect(vl.packages.quotes(onTheBeachTrip, { idempotencyKey: "saved-beach-page-1" }))
+      .rejects.toBeInstanceOf(VistaLinkError);
+
+    expect(calls).toHaveLength(1);
+    expect(sleeps).toEqual([]);
+  });
+
+  it("does not retry a single On the Beach quote after a transport failure", async () => {
+    const onTheBeachTrip = {
+      ...trip,
+      provider: "onthebeach",
+      hotel_id: undefined,
+      source_hotel_id: "000123",
+    };
+    const { vl, calls, sleeps } = make([new Error("connection reset")]);
+
+    await expect(vl.packages.quotes(onTheBeachTrip, { idempotencyKey: "saved-beach-page-1" }))
+      .rejects.toMatchObject({ code: "network_error" });
 
     expect(calls).toHaveLength(1);
     expect(sleeps).toEqual([]);

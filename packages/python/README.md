@@ -114,6 +114,27 @@ with VistaLink(
     print(coverage.results)
 ```
 
+For a single On the Beach hotel, pair the exact submitted trip and its
+quote. The response does not echo the full trip. Use a unique
+`client_reference` to distinguish concurrent requests. Both Python
+clients expose the same synchronous helper. It performs no I/O.
+
+```python
+# Use the original On the Beach request and the response to that request.
+page = preview.packages.next_page(trip, result)
+if page is not None:
+    candidate = {**trip, "page": page}
+    print("Next page to validate", candidate["page"])
+```
+
+A page is suggested only for an uncharged `hotel_search_incomplete` response
+with consecutive pages starting at the requested page and more pages remaining.
+Stop when the helper returns `None`, including on a match, refusal or pause.
+A miss cannot prove the property is sold out. To continue, validate the
+changed trip and persist a new idempotency key before quoting. Each On the
+Beach quote makes one HTTP attempt and may incur a charge. The
+`partial_price_comparison` gap means price outlier checks use a partial sample.
+
 For a batch, call `validate()` first and only quote when `access` is
 `available`. The response's `hotel_results` follows the requested `hotel_ids`
 order, and `unknown` results are not charged. Batch quote calls use one HTTP
